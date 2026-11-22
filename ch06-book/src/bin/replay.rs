@@ -30,11 +30,12 @@ usage: book-replay [all|array|vec|tree] [FILE] [--records N] [--seed S] [--write
 
 The chapter counts the same replay under perf (needs perf):
   perf stat -e cycles,instructions,branch-misses,cache-misses,L1-dcache-load-misses \\
-      -- taskset -c 3 ./book-replay array updates-10m.bin
-  perf record -g -- taskset -c 3 ./book-replay tree updates-10m.bin; perf report
-(-g needs frame pointers: build with RUSTFLAGS=\"-C force-frame-pointers=yes\", or record
-with --call-graph dwarf instead)
-and divides by 10,000,000. cargo asm --lib \"<ch06_book::ArrayBook as ch06_book::Book>::apply\"";
+      -- taskset -c 3 ./target/release/book-replay array updates-10m.bin
+  perf record -g -- taskset -c 3 ./target/release/book-replay tree updates-10m.bin; perf report
+(-g needs frame pointers, which the repository's .cargo/config.toml turns on: leave RUSTFLAGS
+unset, since it replaces those flags, or record with --call-graph dwarf instead)
+and divides by 20,000,000, since each book runs the stream twice, untimed then timed.
+cargo asm -p ch06-book --lib \"<ch06_book::ArrayBook as ch06_book::Book>::apply\"";
 
 fn main() {
     let (mut which, mut file, mut records, mut seed, mut write, mut warmup, mut core) =

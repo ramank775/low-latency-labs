@@ -23,7 +23,7 @@ pub struct Level<'a> {
     pub quantity: &'a str,
 }
 
-/// The block's last line, as a function: one frame, nothing allocated.
+/// One frame read into `DepthMsg`, every string borrowed from it.
 pub fn borrowed(frame: &[u8]) -> serde_json::Result<DepthMsg<'_>> {
     let msg: DepthMsg = serde_json::from_slice(frame)?; // no allocation
     Ok(msg)

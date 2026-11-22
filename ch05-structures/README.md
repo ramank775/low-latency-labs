@@ -1,6 +1,6 @@
 # ch05-structures: Chapter 5, Shaping the data
 
-The data-structures chapter's code and its lab. The chapter has the reasons;
+Chapter 5's code and its lab. The chapter has the reasons;
 this crate has the code.
 
 ```text
@@ -10,8 +10,9 @@ ch05-structures/
     lib.rs          Update, Side, the bitmap helpers (next_set_bit_above/below), Pool,
                     try_push, Symbol, InstrumentId, Position, Interner, Positions, qty_of,
                     FxHasher (hand-written), Pending, bitscan_above / flagscan_above
-                    (exercise 5), Strategy (5.8's two exposure loops)
-    ring.rs         Ring, ring(), Producer, Consumer: the SPSC ring of 5.6
+                    (exercise 5), Strategy (5.8's three exposure loops)
+    ring.rs         Ring, ring(), Producer, Consumer: the SPSC ring of 5.6, on Chapter 3's
+                    sync types (loom's under cfg(loom))
     counting.rs     the counting global allocator: ALLOCS, FREES, installed()
     arena.rs        5.3's arena (bumpalo) and its Intent
     first_version.rs  5.1's first, allocating Update
@@ -29,6 +30,8 @@ ch05-structures/
     no_alloc.rs               the ring and the pool allocate nothing after warm-up
     cancel_replace.rs         5.3's pooled cancel-replace allocates nothing
     first_version_allocates.rs  5.1's first Update: two allocations and two frees a message
+    ring_loom.rs              5.6's ring under loom, one item at a time and in batches
+    ring_prefault.rs          5.6's ring faults its pages in at startup: no minor faults on the first lap
   examples/
     uninit.rs       5.8's MaybeUninit slots
     exposure.rs     5.8's black_box honesty and the indexed and iterator exposure loops
@@ -43,11 +46,19 @@ From the workspace root:
 cargo build --release -p ch05-structures
 cargo test --release -p ch05-structures
 cargo clippy --release -p ch05-structures --all-targets -- -D warnings
+RUSTFLAGS="--cfg loom" cargo test --release -p ch05-structures --test ring_loom -- --nocapture
 ```
 
-The binaries land in `target/release/`; the chapter writes them as `./ring` and
-so on. Each starts by printing the chapter's prediction ("Predict first"):
-write yours down before reading the numbers below it. Every time is reported
+The loom test uses Chapter 3's `sync` module, which swaps in loom's atomics,
+cells and `Arc` under `cfg(loom)`, and Chapter 3's runner, which bounds the
+preemptions at `LOOM_MAX_PREEMPTIONS`, or 3 if it is unset. Both models pass
+(462 and 31 executions); weakening any one of the ring's Acquire loads or
+Release stores to `Relaxed` fails the model that drives it in its first execution.
+
+The binaries land in `target/release/`; the chapter runs them from the
+workspace root as `./target/release/ring` and so on. Each starts by printing
+the chapter's prediction ("Predict first"): write yours down before reading
+the numbers below it. Every time is reported
 as p50, p99, p99.9 and max with its sample count, never as an average, with
 the cost of two `rdtsc` reads back to back (printed at the top) subtracted.
 
@@ -61,8 +72,8 @@ too, as the chapter does, with `taskset`.
 
 ```bash
 # 1. The ring against mpsc and Mutex<VecDeque<u64>>: 100 million items flat out for
-#    throughput, then paced one a microsecond for latency (100 s a queue at the default),
-#    then flat out with stamps: against a full ring, latency is only queueing.
+#    throughput, then 3 million paced one a microsecond for latency (3 s a queue), then
+#    flat out with stamps: against a full ring, latency is only queueing.
 taskset -c 2,3 ./target/release/ring                 # or: ring spsc|mpsc|mutex --items N --paced-items N
 
 # 2. head and tail on one cache line, beside the padded ring.
@@ -116,7 +127,7 @@ blocks of 1,000 calls; a call's own cost is in both.
 ## The runs here
 
 `runs/<bin>.txt` came from an unpinned 2-vCPU KVM virtual machine (Xeon at
-2.8 GHz, no cores 2 or 3, other builds running beside it), at small sizes:
+2.8 GHz, no cores 2 or 3, other builds running beside it). These runs predate the current predictions, which the binaries print. They ran at small sizes:
 
 ```bash
 ring --items 4000000 --paced-items 200000

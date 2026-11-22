@@ -9,7 +9,7 @@
 //! The chapter's three runs:
 //!
 //!     ./target/release/jitter                    # unpinned
-//!     taskset -c 2 ./target/release/jitter       # pinned to an ordinary housekeeping core
+//!     taskset -c 1 ./target/release/jitter       # pinned to an ordinary housekeeping core
 //!     taskset -c 3 ./target/release/jitter       # pinned to an isolated nohz_full core, if the box has one
 
 use ch02_os::counting::allocs;
@@ -29,12 +29,12 @@ Reads rdtsc back to back for S seconds (default 10) and records every gap.
 
 The chapter's three runs:
   ./target/release/jitter                     unpinned
-  taskset -c 2 ./target/release/jitter        pinned to an ordinary housekeeping core
+  taskset -c 1 ./target/release/jitter        pinned to an ordinary housekeeping core
   taskset -c 3 ./target/release/jitter        pinned to an isolated nohz_full core
 
 Prints the /proc/interrupts and /proc/softirqs deltas for the core itself, so
 no snapshot by hand is needed. An isolated core needs boot parameters (root,
-a reboot): isolcpus=domain,managed_irq,3-7 nohz_full=3-7 rcu_nocbs=3-7.";
+a reboot): isolcpus=domain,managed_irq,2-7 nohz_full=2-7 rcu_nocbs=2-7.";
 
 fn usage(msg: &str) -> ! {
     eprintln!("jitter: {msg}\n{USAGE}");
@@ -58,8 +58,8 @@ fn main() {
     println!("jitter: rdtsc read back to back for {secs} s, every gap recorded (Lab 2.1)");
     let p = place(core);
     let mode = if p.pinned.is_none() { "unpinned" } else if p.isolated() { "isolated" } else { "pinned" };
-    println!("Predict first (the chapter's prediction, before you measure): two rdtsc back to back are \
-              25-40 reference ticks apart, 8-12 ns, so p50 and p99 sit there in all three runs and do not move.");
+    println!("Predict first (the chapter's prediction, before you measure): each gap is one rdtsc and the \
+              histogram record: 25-40 reference ticks, 8-12 ns, so p50 and p99 sit there in all three runs and do not move.");
     println!("Predict first, {mode} (the chapter's prediction): {}", match mode {
         "unpinned" => "the tick, device interrupts, the odd slice given to another process and migrations: \
                        hundreds to thousands of gaps over 1 µs per second, too few to move the p99.99, which \

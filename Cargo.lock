@@ -115,8 +115,10 @@ name = "ch05-structures"
 version = "0.1.0"
 dependencies = [
  "bumpalo",
+ "ch03-concurrency",
  "hdrhistogram",
  "libc",
+ "loom",
 ]
 
 [[package]]

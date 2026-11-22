@@ -67,6 +67,19 @@ fn branch_free_forms_select_what_the_branch_would() {
 }
 
 #[test]
+fn find_soh_finds_the_first_soh() {
+    if !is_x86_feature_detected!("avx2") { return; }
+    // 100 bytes: three 32-byte blocks and a remainder of 4; two SOHs at 40 and 70 give 40.
+    for (at, want) in [(&[][..], None), (&[0], Some(0)), (&[31], Some(31)), (&[32], Some(32)),
+                       (&[70, 40], Some(40)), (&[99], Some(99))] {
+        let mut buf = vec![b'a'; 100];
+        for &i in at { buf[i] = 0x01; }
+        // SAFETY: AVX2 is present, checked above.
+        assert_eq!(unsafe { simd::find_soh(&buf) }, want, "SOH at {at:?}");
+    }
+}
+
+#[test]
 fn branch_variants_agree() {
     let data = random_bytes(1_000_003, 7);
     let plain: u64 = data.iter().filter(|&&b| b > 128).map(|&b| b as u64).sum();

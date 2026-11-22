@@ -70,11 +70,11 @@ fn prediction(m: Mode) -> &'static [&'static str] {
         Mode::JsonBorrowed => &["--json-borrowed: about 194 bytes walked, nine keys compared, 29 digits converted, fifteen strings",
                                 "scanned, two decimal strings turned into integers: thousands of instructions, several hundred",
                                 "branches. Warm, as this loop is: under 1 us (1-3 us in a running handler). 0 allocations."],
-        Mode::Json => &["--json: --json-borrowed plus six allocations and six frees at 20-50 ns each, 240-600 ns more:",
-                        "around 1 us. 6 allocations a message."],
+        Mode::Json => &["--json: --json-borrowed plus six allocations and six frees, 20-35 ns a pair in a loop this warm,",
+                        "120-210 ns more: about 0.6-0.8 us. 6 allocations a message."],
         Mode::JsonValue => &["--json-value: seventeen allocations and frees (a map for each of the two objects, a String for",
-                             "each of the nine keys and six string values), 680-1,700 ns before building the maps: into the",
-                             "1-3 us range even this warm. 17 allocations a message."],
+                             "each of the nine keys and six string values), 0.35-0.6 us before building the maps: about",
+                             "1-1.5 us in all, the bottom of the 1-3 us range even this warm. 17 allocations a message."],
     }
 }
 
@@ -132,7 +132,7 @@ fn main() {
     timing::predict(prediction(mode));
     println!("  Every JSON mode tens of times --binary or more: --json-borrowed at the low end, --json-value well over");
     println!("  a hundred. (--json - --json-borrowed) / 6 is one allocation");
-    println!("  and its free, 40-100 ns, or somewhat less in a loop this warm.");
+    println!("  and its free, 20-35 ns in a loop this warm, against 40-100 ns in a running program.");
     let tpn = calibrate();
     let m = Messages::new(SET, seed);
     let (lo, hi) = (0..SET).map(|i| m.json_msg(i).len()).fold((usize::MAX, 0), |(a, b), l| (a.min(l), b.max(l)));

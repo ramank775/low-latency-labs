@@ -11,6 +11,7 @@ src/lib.rs              the chapter's code blocks, as printed:
                           sum1, sum4                                          (1.6)
                           Side; select_px, count_above_128, apply_fill,
                           best_px: the four branch-free forms, one function each (1.7)
+                          simd::find_soh, the AVX2 delimiter scan             (1.9)
                         what the labs time:
                           stride_sum, flush_touched, STRIDES                  (Lab 1.1)
                           sum_branchy, sum_branchless, sum_vector, keep,
@@ -48,7 +49,11 @@ The rules from section 1.10: predict before you measure; build in release;
 warm up (every binary makes one untimed pass first); pin; set the governor to
 `performance` and turn turbo off if you can, and note it if you cannot; run
 each binary three times, and if the p50s disagree by more than about 5%,
-something is interfering. Never report a mean.
+something is interfering. Never report a mean. Predicted times for work
+inside the core (the branch loops, the atomic adds, `sum1` and `sum4`) assume
+a core at about 4 GHz; with turbo off, multiply them by 4 GHz / your clock, or
+compare cycles from `perf stat`. Bandwidth and DRAM latency change far less
+with the core's clock.
 
 Every binary prints, in this order: a `Predict first` line with the chapter's
 own prediction, the machine (CPU, online CPUs, TSC rate, transparent-huge-page
@@ -130,7 +135,7 @@ no isolated cores, no governor control and no perf, while other builds ran on
 the same two vCPUs (each file records the load average). Threads were pinned
 to the guest's vCPUs, but a vCPU is not a core: the host can move it, and the
 two may be hyperthreads of one host core. Read them as a demonstration that the
-binaries run, not as numbers for the chapter. What they showed:
+binaries run, not as numbers for the chapter. These runs predate the current predictions, which the binaries print. What they showed:
 
 - stride: flat time per pass to stride 16 (26-38 ms for 256 MB), then about
   13 ns per access from 128 B on, with no separate knee at 4 KB; `--huge` put

@@ -16,7 +16,7 @@ usage: ring [all|spsc|mpsc|mutex] [--items N] [--paced-items N] [--period-ns NS]
 
   all|spsc|...   which queues (default all)
   --items N      items through each queue flat out (default 100,000,000)
-  --paced-items N  items in the paced latency run (default 100,000,000: 100 s a
+  --paced-items N  items in the paced latency run (default 3,000,000: 3 s a
                  queue at one a microsecond)
   --period-ns NS the paced producer's period (default 1000: one item a microsecond)
   --warmup N     items left out of every histogram (default 1% of each run)
@@ -29,7 +29,7 @@ kernel.perf_event_paranoid <= 0) ranks the lines that moved between cores.";
 
 fn main() {
     let (mut which, mut items, mut paced, mut period, mut warmup, mut cores) =
-        (String::from("all"), 100_000_000u64, 100_000_000u64, 1_000u64, None, [Some(2), Some(3)]);
+        (String::from("all"), 100_000_000u64, 3_000_000u64, 1_000u64, None, [Some(2), Some(3)]);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -46,9 +46,9 @@ fn main() {
     if items < 2 * BLOCK || paced < 100 { lab::usage("--items must be at least 8,192 and --paced-items at least 100", HELP); }
 
     lab::predict(&[
-        "the ring at 5-20 ns an item; mpsc at 100-300 ns with the consumer spinning on try_recv;",
-        "the mutex at 150-400 ns: each roughly 5-80 times the ring, 15-25 at the middles of the ranges,",
-        "and within a factor of two of the other.",
+        "the ring at 2-20 ns an item; mpsc at 100-300 ns with the consumer spinning on try_recv;",
+        "the mutex at 150-400 ns: mpsc roughly 5-150 times the ring and the mutex 8-200 times, about",
+        "18 and 25 at the middles of the ranges, and each within a factor of two of the other.",
         "Paced at one item a microsecond, latency is the hand-off itself; flat out against a full",
         "ring it is only queueing: about 4,096 items' worth of the consumer's time.",
     ]);

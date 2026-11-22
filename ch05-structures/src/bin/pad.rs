@@ -45,9 +45,10 @@ fn main() {
     if items < 2 * BLOCK || paced < 100 { lab::usage("--items must be at least 8,192 and --paced-items at least 100", HELP); }
 
     lab::predict(&[
-        "the padded ring at 5-20 ns an item; with head and tail on one line it falls to 30-100 ns,",
-        "since every push and every pop must take the line back from the other core (50-100 ns),",
-        "and perf c2c ranks that line first by HITM events.",
+        "the padded ring at 2-20 ns an item; with head and tail on one line it falls to about a line",
+        "transfer an item, 20-40 ns on a client part's ring and 50-100 ns on a server's mesh, since every",
+        "push and every pop must take the line back from the other core, and perf c2c ranks that line",
+        "first by HITM events.",
     ]);
 
     let clock = Clock::new();

@@ -138,7 +138,8 @@ fn label(a: &Args) -> String {
 
 fn prediction(a: &Args) -> Vec<&'static str> {
     let mut p = match (&a.mode, a.wait) {
-        (Mode::Threads, _) => vec!["--threads: one cache line each way at 50-80 ns a hop: 100-160 ns a round trip, 400-640 cycles at 4 GHz."],
+        (Mode::Threads, _) => vec!["--threads: one cache line each way at 50-100 ns a hop: 100-200 ns a round trip, 400-800 cycles at 4 GHz",
+                                   "on a server's mesh, about half on a client part."],
         (Mode::Shm, _) => vec!["--shm: the same line, and the kernel, having built the mapping, stays out: 100-200 ns, --threads within noise."],
         (Mode::Unix, Wait::Blocking) => vec!["--unix: a system call and a copy each way and a wake-up at each end, no protocol: 5-15 us,",
                                              "20,000-60,000 cycles at 4 GHz, 25-150 times --shm."],
@@ -157,8 +158,8 @@ fn prediction(a: &Args) -> Vec<&'static str> {
                                                                "core: the lower half of 8-15 us (32,000-60,000 cycles at 4 GHz). Bypass would be 3-6 us."],
     };
     p.push("Ratios: about 1 threads to processes, 25-150 up to a Unix socket, 2 up to loopback, 2 again to the second");
-    p.push("machine, then about 3 down by busy-polling. Blocking rungs: p99 far above p50 (the wake-up varies);");
-    p.push("spinning rungs: p99 within a few us of p50.");
+    p.push("machine, then about 3 down by busy-polling. Blocking rungs: p99 two to four times p50 (the wake-up");
+    p.push("varies more than the rest of the path together); spinning rungs: p99 within 2-5 us of p50.");
     p
 }
 

@@ -17,14 +17,14 @@ use std::time::Instant;
 const USAGE: &str = "\
 usage: wake [--spin] [--park] [--sleep] [--c0] [--timerslack NS] [--cores A,B] [--iters N] [--warmup N]
 
-Two threads on cores A and B (default 3,4: the feed handler's and the order
-gateway's in \"The quiet core\") pass a token --iters times (default 1,000,000)
+Two threads on cores A and B (default 3,4: two isolated cores in \"The quiet
+core\") pass a token --iters times (default 1,000,000)
 after --warmup round trips (default 10,000). With none of the three variant
 flags, all three run, spin first, so each is shown as a ratio to the spin.
   --spin           an AtomicBool and spin_loop
   --park           thread::park and unpark: a futex each way
   --sleep          poll the AtomicBool with thread::sleep(1 µs) between polls
-                   (at the chapter's numbers a million round trips take ~2 minutes)
+                   (at the chapter's numbers a million round trips take about a minute)
   --c0             hold /dev/cpu_dma_latency at 0 for the run (root, or write
                    permission on the device): no core idles deeper than polling
   --timerslack NS  prctl(PR_SET_TIMERSLACK, NS) on both threads; the chapter's
@@ -75,12 +75,13 @@ fn main() {
     println!("wake: two threads pass a token {} times: {}{}{} (Lab 2.4)", sep(iters), names.join(", "),
              if c0 { ", --c0" } else { "" }, slack.map_or(String::new(), |s| format!(", --timerslack {s}")));
     println!("Predict first (the chapter's prediction, before you measure): spin moves one cache line each way, \
-              25-40 ns a hop on a client part's ring and 50-80 ns on a server's mesh, and up to a pause more (about \
-              35 ns at 4 GHz), a round trip of 50-150 ns or 100-230 ns. Park pays a futex, the reschedule interrupt, the far core's \
+              20-40 ns a hop on a client part's ring and 50-100 ns on a server's mesh, plus up to one pause (about \
+              35-40 ns on a client core, about 10 ns on a current Xeon), a round trip of 40-160 ns or 100-220 ns. Park pays a futex, the reschedule interrupt, the far core's \
               C-state exit and a scheduler pass: 2-10 µs a hop, 4-20 µs a round trip; without --c0 the far core may sleep \
               deeper, but a token back within microseconds rarely earns C6, so its 50-150 µs exits show beyond the \
-              p99.9, not in the p99. Sleep is bounded below by timer slack, 50-60 µs a hop, so a round \
-              trip above 100 µs whatever --c0 does; with --timerslack 1 the hop drops to a few microseconds and stops there.");
+              p99.9, not in the p99. Sleep is bounded below by timer slack: each sleep lasts 50-60 µs, and each thread \
+              notices the token inside the other's sleep, so a round trip is one sleep, 50-60 µs at the p50 and two at \
+              the p99, whatever --c0 does; with --timerslack 1 the hop drops to a few microseconds and stops there.");
     print_platform();
 
     let allowed = allowed_cores();
@@ -127,7 +128,7 @@ fn main() {
     println!();
     for &w in &waits {
         if w == Wait::Sleep && slack.is_none() && iters >= 100_000 {
-            println!("(sleep: {} round trips at the chapter's 100+ µs each: about {} s)", sep(iters), iters / 10_000);
+            println!("(sleep: {} round trips at the chapter's 50-60 µs each: about {} s)", sep(iters), iters / 18_000);
         }
         let r = ping_pong(w, iters, warmup, want, slack, ns);
         for n in &r.notes { println!("warning: {n}"); }

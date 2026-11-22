@@ -52,39 +52,39 @@ const LEAD_MS: u64 = 200;
 
 // ---------------------------------------------------------------- core 3: the strategy
 
-pub fn strategy<B: NewBook, Q: QueueRx>(mut rx: Q,           // data-structures chapter: in, from core 2
-            mut tx: Producer<StampedOrder, 1024>,            // data-structures chapter: out, to core 6
+pub fn strategy<B: NewBook, Q: QueueRx>(mut rx: Q,           // (1) Ch 5: in, from core 2
+            mut tx: Producer<StampedOrder, 1024>,            // Ch 5: out, to core 6
             mut run: Run) -> Report {                        // this chapter: what main prepared
-    if let Some(id) = run.core { assert!(core_affinity::set_for_current(CoreId { id })); } // OS chapter: pin, then allocate
-    let mut handler = FeedHandler { book: B::new(run.base),  // book chapter: 65,536 levels a side
-        state: BookState::Live, next_seq: run.first_seq,      // book chapter: the file starts in order
-        buffer: Vec::with_capacity(4096) };                  // book chapter: the gap buffer, reserved now
-    let mut h = Hists::new();                                // this chapter: histograms, worst 100
-    let mut b = Batch::boxed();                              // this chapter: stamps for 4,096 messages
-    loop {                                                   // threads chapter: spin, never sleep
+    if let Some(id) = run.core { assert!(core_affinity::set_for_current(CoreId { id })); } // (2) Ch 2: pin, then allocate
+    let mut handler = FeedHandler { book: B::new(run.base),  // (3) Ch 6: 65,536 levels a side
+        state: BookState::Live, next_seq: run.first_seq,      // (4) Ch 6: the file starts in order
+        buffer: Vec::with_capacity(4096) };                  // Ch 6: the gap buffer, reserved now
+    let mut h = Hists::new();                                // (5) this chapter: histograms, worst 100
+    let mut b = Batch::boxed();                              // (6) this chapter: stamps for 4,096 messages
+    loop {                                                   // (7) Ch 3: spin, never sleep
         run.stall();                                         // this chapter: --stall-every, off unless given
-        let fin = run.done.load(Acquire);                    // threads chapter: the flag, then the ring
-        let (mut n, mut top) = (0, None);                    // data-structures chapter: a new batch
-        rx.drain(|s| {                                       // data-structures chapter: all, publish once
-            #[cfg(feature = "stages")] { b.t2[n] = now(); b.t1[n] = s.t1; } // this chapter: t2
-            top = handler.on_update(s.u).or(top);            // book chapter: check, apply, compare
-            b.t0[n] = s.t0; b.seq[n] = s.u.seq; n += 1;      // this chapter: a store, not a record
+        let fin = run.done.load(Acquire);                    // (8) Ch 3: the flag, then the ring
+        let (mut n, mut top) = (0, None);                    // Ch 5: a new batch
+        rx.drain(|s| {                                       // (9) Ch 5: all, publish once
+            #[cfg(feature = "stages")] { b.t2[n] = now(); b.t1[n] = s.t1; } // (10) this chapter: t2
+            top = handler.on_update(s.u).or(top);            // (11) Ch 6: check, apply, compare
+            b.t0[n] = s.t0; b.seq[n] = s.u.seq; n += 1;      // (12) this chapter: a store, not a record
         });
-        if n == 0 && fin { return Report { h, state: handler.state, log: run.log }; } // threads chapter: done
-        if n == 0 { spin_loop(); continue; }                 // threads chapter: pause, look again
-        if !matches!(handler.state, BookState::Live) { top = None; } // book chapter: quote only if Live
-        let orders = top.map_or([None, None], |t| run.quoter.on_top(t)); // book chapter: one quote
-        let t3 = now();                                      // this chapter: the decision, once a batch
-        for o in orders.into_iter().flatten() {              // book chapter: zero, one or two orders
-            if tx.try_push(StampedOrder { t3, o }).is_err() { h.dropped += 1; } // data-structures chapter
+        if n == 0 && fin { return Report { h, state: handler.state, log: run.log }; } // (23) Ch 3: done
+        if n == 0 { spin_loop(); continue; }                 // (13) Ch 3: pause, look again
+        if !matches!(handler.state, BookState::Live) { top = None; } // (14) Ch 6: quote only if Live
+        let orders = top.map_or([None, None], |t| run.quoter.on_top(t)); // (15) Ch 6: one quote
+        let t3 = now();                                      // (16) this chapter: the decision, once a batch
+        for o in orders.into_iter().flatten() {              // Ch 6: zero, one or two orders
+            if tx.try_push(StampedOrder { t3, o }).is_err() { h.dropped += 1; } // (17) Ch 5
         }
-        run.log.push(b.seq[n - 1], handler.book.top(), run.quoter.resting); // this chapter: decisions file
-        for i in 0..n {                                      // this chapter: records, after t3
-            if b.seq[i] < run.warm_seq { continue; }         // this chapter: warm-up stays out
-            let total = run.ns(t3, b.t0[i]);                 // this chapter: handoff to decision, ns
+        run.log.push(b.seq[n - 1], handler.book.top(), run.quoter.resting); // (18) this chapter: decisions file
+        for i in 0..n {                                      // (19) this chapter: records, after t3
+            if b.seq[i] < run.warm_seq { continue; }         // (20) this chapter: warm-up stays out
+            let total = run.ns(t3, b.t0[i]);                 // (21) this chapter: handoff to decision, ns
             h.total.saturating_record(total);                // this chapter: clamps, never allocates
             h.worst.offer(total, b.seq[i]);                  // this chapter: keep the slow ones' seqs
-            #[cfg(feature = "stages")] {                     // this chapter: the breakdown build only
+            #[cfg(feature = "stages")] {                     // (22) this chapter: the breakdown build only
                 h.decode.saturating_record(run.ns(b.t1[i], b.t0[i]), b.seq[i]);  // this chapter: t1 − t0
                 h.hop.saturating_record(run.ns(b.t2[i], b.t1[i]), b.seq[i]);     // this chapter: t2 − t1
                 h.think.saturating_record(run.ns(t3, b.t2[i]), b.seq[i]);        // this chapter: t3 − t2

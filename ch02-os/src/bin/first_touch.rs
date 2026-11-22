@@ -105,10 +105,11 @@ fn main() {
 
     println!("first_touch: {} MB anonymous, {} pages of 4 KB, variant {label}, {runs} runs (Lab 2.3)", size >> 20, sep(pages as u64));
     let scale = size as f64 / (1u64 << 30) as f64;
-    println!("Predict first (the chapter's prediction for 1 GB, scaled to {} MB): plain pass 1 is {} faults at 0.5-1 µs, \
-              {:.0}-{:.0} ms; pass 2 stores to resident pages, a TLB and cache miss each but overlapped, {:.1}-{:.0} ms, \
-              20-30 ns a page, 20-50x faster; the full write is bandwidth, 10-20 GB/s, {:.0}-{:.0} ms.",
-             size >> 20, sep(pages as u64), 130.0 * scale, 260.0 * scale, 5.0 * scale, 10.0 * scale, 50.0 * scale, 100.0 * scale);
+    println!("Predict first (the chapter's prediction for 1 GB, scaled to {} MB): plain pass 1 is {} faults at 0.5-1.5 µs, \
+              {:.0}-{:.0} ms; pass 2 stores to resident pages, a TLB and cache miss each but overlapped, {:.1}-{:.1} ms, \
+              8-40 ns a page (the high end in a VM), 20-150x faster; the full write is bandwidth, 10-20 GB/s on a Xeon core, {:.0}-{:.0} ms \
+              (about {:.0} ms at the 33-36 GB/s of a client part such as the i7-10510U).",
+             size >> 20, sep(pages as u64), 130.0 * scale, 390.0 * scale, 2.0 * scale, 10.0 * scale, 50.0 * scale, 100.0 * scale, 30.0 * scale);
     if flags.populate { println!("Predict first, --populate: the faults move into the mmap, somewhat less than the plain pass 1, and pass 1 then equals pass 2."); }
     if thp || flags.hugetlb {
         println!("Predict first, huge pages: {} faults, each zeroing 2 MB in 100-200 µs, so pass 1 is {:.0}-{:.0} ms of zeroing \

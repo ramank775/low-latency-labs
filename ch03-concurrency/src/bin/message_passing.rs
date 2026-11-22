@@ -117,18 +117,20 @@ fn main() {
     if a.sb {
         predict(&[
             "On x86-64, store buffering is the reordering the hardware does show.",
-            "Release/Acquire: rounds where both loads return 0, between one in a thousand and one in",
-            "a hundred thousand, depending on how tightly the barrier lines the two threads up.",
-            "SeqCst: none, each round 10-20 ns slower for the two xchg's.",
-            "The barrier dominates a round: 200-500 ns a round, 2-5 s for 10 million.",
+            "Release/Acquire: rounds where both loads return 0, from a few in a hundred when the spin",
+            "barrier lines the threads up tightly down to one in thousands when it does not.",
+            "SeqCst: none, each round about a line transfer slower for the two xchg's: 20-40 ns on a",
+            "client part, 50-100 ns on a server. The barrier dominates a round: 150-250 ns on a client",
+            "part's ring, 400-800 ns on a server's mesh, 1.5-8 s for 10 million.",
         ]);
     } else {
         predict(&[
             "On x86-64: 0 stale reads in 100 million iterations, with --relaxed and with --release-acquire,",
             "and cargo asm shows the two variants are the same instructions.",
-            "Each iteration moves the two lines between the cores: 20-100 ns an iteration, 2-10 s a run.",
-            "On AArch64, --relaxed can show stale reads, from none to thousands per 100 million",
-            "depending on the core, and --release-acquire none.",
+            "The writer never waits for the reader, so the lines move only when the reader pulls them:",
+            "10-100 ns an iteration, 1-10 s a run.",
+            "On AArch64, --relaxed can show stale reads, at a rate that depends on the core (a zero on",
+            "one core does not mean another shows none), and --release-acquire none.",
         ]);
     }
     println!("{}", machine());

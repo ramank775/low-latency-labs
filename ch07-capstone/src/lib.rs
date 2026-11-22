@@ -3,14 +3,11 @@
 //! loops are in `pipeline`, the queue swaps in `queue`, the synthetic feed in
 //! `synth`, the kernel's per-thread counters in `stats`.
 
-use core::arch::x86_64::{__rdtscp, _mm_lfence, _rdtsc};
 use std::hint::spin_loop;
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::Arc;
-
-use hdrhistogram::Histogram;
 
 pub mod pipeline;
 pub mod queue;
@@ -21,6 +18,8 @@ pub use ch05_structures::{Side, Update};
 pub use ch06_book::{ArrayBook, Book, BookState, Lots, Order, Quoter, Ticks, Top, TreeBook, VecBook, LEVELS};
 
 // ---------------------------------------------------------------- the clock
+
+use core::arch::x86_64::{__rdtscp, _mm_lfence, _rdtsc};
 
 /// The TSC, read once every earlier instruction has finished.
 #[inline(always)]
@@ -41,14 +40,6 @@ pub fn now_cpu() -> (u64, u32) {
     (t, aux & 0xfff)                        // low 12 bits: the CPU; above them, the node
 }
 
-/// The TSC with no fence: for spinning until a tick, where a read taken a
-/// little early costs one more turn of the loop and nothing else.
-#[inline(always)]
-pub fn now_unfenced() -> u64 {
-    // SAFETY: as in now(): rdtsc exists on every x86_64 part and touches no memory.
-    unsafe { _rdtsc() }
-}
-
 /// TSC ticks per nanosecond, measured once at startup against
 /// CLOCK_MONOTONIC_RAW, the kernel clock the time daemon never slews.
 pub fn calibrate() -> f64 {
@@ -64,6 +55,14 @@ pub fn calibrate() -> f64 {
     (t1 - t0) as f64 / (n1 - n0) as f64
 }
 
+/// The TSC with no fence: for spinning until a tick, where a read taken a
+/// little early costs one more turn of the loop and nothing else.
+#[inline(always)]
+pub fn now_unfenced() -> u64 {
+    // SAFETY: as in now(): rdtsc exists on every x86_64 part and touches no memory.
+    unsafe { _rdtsc() }
+}
+
 /// The p50 of `pairs` back-to-back `now()` pairs, in ticks: the clock's own
 /// share of every interval it closes, to subtract from each stage.
 pub fn clock_pair_p50(pairs: usize) -> u64 {
@@ -76,29 +75,14 @@ pub fn clock_pair_p50(pairs: usize) -> u64 {
     h.value_at_quantile(0.50)
 }
 
-/// A stage stamp: a fenced read in a build made with `--features stages`;
-/// in any other build, a constant the compiler folds away.
-#[inline(always)]
-pub fn stage() -> u64 {
-    if cfg!(feature = "stages") { now() } else { 0 }
-}
-
 // ---------------------------------------------------------------- histograms
+
+use hdrhistogram::Histogram;
 
 /// Before the run: every byte the histogram will ever use.
 pub fn new_hist() -> Histogram<u64> {
     // 1 ns to 1 s at 3 significant figures: 21,504 counters, about 170 KB
     Histogram::<u64>::new_with_bounds(1, 1_000_000_000, 3).unwrap()
-}
-
-/// `later − earlier` in nanoseconds, after the timed region: a compare, a
-/// subtract and one multiply. A later stamp below an earlier one can only mean
-/// two cores' counters disagree: it adds one to `backwards` and gives 0 ns,
-/// where the wrapped `u64` would have been clamped to a false 1 s.
-#[inline(always)]
-pub fn interval_ns(later: u64, earlier: u64, ns_per_tick: f64, backwards: &AtomicU64) -> u64 {
-    if later < earlier { backwards.fetch_add(1, Relaxed); return 0; }   // never, on one synchronised counter
-    ((later - earlier) as f64 * ns_per_tick) as u64
 }
 
 /// In the loop, after the timed region: a few branches, a leading_zeros, one add.
@@ -120,6 +104,16 @@ pub fn report(name: &str, h: &Histogram<u64>) {
     println!("{name:>8}: n {} p50 {} p99 {} p99.9 {} max {} ns",
              h.len(), h.value_at_quantile(0.50), h.value_at_quantile(0.99),
              h.value_at_quantile(0.999), h.max());
+}
+
+/// `later − earlier` in nanoseconds, after the timed region: a compare, a
+/// subtract and one multiply. A later stamp below an earlier one can only mean
+/// two cores' counters disagree: it adds one to `backwards` and gives 0 ns,
+/// where the wrapped `u64` would have been clamped to a false 1 s.
+#[inline(always)]
+pub fn interval_ns(later: u64, earlier: u64, ns_per_tick: f64, backwards: &AtomicU64) -> u64 {
+    if later < earlier { backwards.fetch_add(1, Relaxed); return 0; }   // never, on one synchronised counter
+    ((later - earlier) as f64 * ns_per_tick) as u64
 }
 
 /// The N largest samples, each with its sequence number, in fixed memory.
@@ -148,6 +142,13 @@ impl<const N: usize> Worst<N> {
 
 impl<const N: usize> Default for Worst<N> {
     fn default() -> Self { Self::new() }
+}
+
+/// A stage stamp: a fenced read in a build made with `--features stages`;
+/// in any other build, a constant the compiler folds away.
+#[inline(always)]
+pub fn stage() -> u64 {
+    if cfg!(feature = "stages") { now() } else { 0 }
 }
 
 /// A stage's histogram and the sequence number of its slowest message, which

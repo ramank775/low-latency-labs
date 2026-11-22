@@ -9,7 +9,7 @@
 //! - [`futex`]: section 3.6, the standard mutex's `lock` and `unlock`, simplified
 //! - [`freelist`]: section 3.7, `FreeList` and its tagged `pop`
 //! - [`seqlock`]: section 3.8, `SeqLock`
-//! - [`spsc`]: section 3.8 and Lab 3.4, `Ring<N>`, the 16-slot ring proved with loom
+//! - [`spsc`]: section 3.8 and Lab 3.4, `Ring<N>`, the 16-slot ring checked with loom
 //! - [`OwnCounter`]: section 3.9, a counter with one writer
 //! - [`sync`]: the atomic and cell types, from loom under `cfg(loom)` and from std otherwise
 //! - [`topo`]: pinning, and what two cores share (siblings, one L3, two L3s, two sockets)
@@ -147,7 +147,8 @@ impl SpinBarrier {
     pub fn wait(&self, gen: &mut u64) {
         *gen += 1;
         self.arrived.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
-        // no spin_loop here: pause would add ~140 cycles of slack between the two threads
+        // no spin_loop here: pause would add slack between the two threads, ~140 cycles on a
+        // client core, ~40 on a current Xeon
         while self.arrived.load(Acquire) < *gen * self.parties {}
     }
 }

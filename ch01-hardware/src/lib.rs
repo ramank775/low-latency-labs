@@ -1,7 +1,8 @@
 //! The memory-and-CPU chapter's code. First the types and functions its
 //! sections print, as printed: `PriceLevel` and the three `Order` layouts
 //! (1.4), `Padded` and `Counters` (1.5, with the cached-index `try_push` in
-//! `ring`), `sum1` and `sum4` (1.6), the branch-free forms (1.7). Then what the
+//! `ring`), `sum1` and `sum4` (1.6), the branch-free forms (1.7), `find_soh`
+//! (1.9). Then what the
 //! lab binaries share: the loop each lab times, the clock, pinning,
 //! percentiles, the seeded generator, the huge-page switch and the flags.
 
@@ -186,6 +187,33 @@ pub fn counting_sort(src: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(src.len());
     for (b, &n) in count.iter().enumerate() { out.resize(out.len() + n, b as u8); }
     out
+}
+
+// ================================================================ 1.9 SIMD
+
+/// Section 1.9's delimiter scan, as printed.
+pub mod simd {
+    use std::arch::x86_64::*;
+
+    /// The offset of the first SOH byte (0x01) in `buf`, 32 bytes a step.
+    ///
+    /// # Safety
+    /// The CPU must have AVX2: check `is_x86_feature_detected!("avx2")` first.
+    #[target_feature(enable = "avx2")]
+    pub fn find_soh(buf: &[u8]) -> Option<usize> {
+        let soh = _mm256_set1_epi8(0x01);
+        let mut chunks = buf.chunks_exact(32);
+        for (i, c) in (&mut chunks).enumerate() {
+            // SAFETY: c is 32 bytes long, and loadu needs no alignment.
+            let v = unsafe { _mm256_loadu_si256(c.as_ptr().cast()) };
+            let mask = _mm256_movemask_epi8(_mm256_cmpeq_epi8(v, soh)) as u32;
+            if mask != 0 {
+                return Some(i * 32 + mask.trailing_zeros() as usize);
+            }
+        }
+        let done = buf.len() - chunks.remainder().len();
+        chunks.remainder().iter().position(|&b| b == 0x01).map(|j| done + j)
+    }
 }
 
 // ================================================================ Lab 1.1 stride walk

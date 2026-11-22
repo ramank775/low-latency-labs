@@ -31,9 +31,6 @@
 //! /proc counters, the C-state hold), `counting` (the counting allocator),
 //! `replay` (the capture file) and `gen` (the seeded depth updates).
 
-use zerocopy::little_endian::{I64, U16, U32, U64};
-use zerocopy::{FromBytes, Immutable, KnownLayout, Unaligned};
-
 pub mod calls;
 pub mod counting;
 pub mod framer;
@@ -54,6 +51,9 @@ pub use hot::open_hot;
 pub use multicast::Arbiter;
 pub use waiting::set_busy_poll;
 
+use zerocopy::little_endian::{I64, U16, U32, U64};
+use zerocopy::{FromBytes, Immutable, KnownLayout, Unaligned};
+
 #[derive(FromBytes, KnownLayout, Immutable, Unaligned)]
 #[repr(C)]
 pub struct Update {
@@ -70,13 +70,13 @@ pub struct Update {
 
 const _: () = assert!(size_of::<Update>() == 48);
 
-/// The message type a depth update carries in `kind`.
-pub const DEPTH: u16 = 7;
-
 pub fn parse(buf: &[u8]) -> Option<&Update> {
     let (u, _rest) = Update::ref_from_prefix(buf).ok()?; // length check only
     (u.kind.get() == 7).then_some(u)
 }
+
+/// The message type a depth update carries in `kind`.
+pub const DEPTH: u16 = 7;
 
 /// One field without the overlay: the bounds check once, then a load at a fixed offset.
 pub fn price(buf: &[u8]) -> Option<i64> {

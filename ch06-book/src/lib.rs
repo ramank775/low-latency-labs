@@ -4,21 +4,18 @@
 //! `RingBook` (the window as a ring, the stretch), and the reference book's
 //! levels as a snapshot. The generator of updates is in `gen`.
 //!
-//! The capstone feeds these with the data-structures chapter's 32-byte
-//! `Update` (it carries `instrument`; the book chapter's own `Update` did not),
-//! so that one type crosses from the decoder to the book.
+//! The capstone feeds these with Chapter 5's 32-byte `Update`, re-exported
+//! here, so that one type crosses from the decoder to the book.
 
 use ch05_structures::lab::{new_hist, now, Clock};
 use ch05_structures::{next_set_bit_above, next_set_bit_below};
 use hdrhistogram::Histogram;
-use std::cmp::Ordering;
-use std::collections::BTreeMap;
 use std::hint::black_box;
 use std::time::Instant;
 
 pub mod gen;
 
-pub use ch05_structures::{Side, Update};
+pub use ch05_structures::{Side, Update}; // Chapter 5's 32-byte Update: seq, price, qty, instrument, side
 
 pub type Ticks = i64;   // price as a count of ticks
 pub type Lots  = i64;   // quantity as a count of lots
@@ -341,6 +338,8 @@ impl Book for RingBook {
 
 // ---------------------------------------------------------------- the tree
 
+use std::collections::BTreeMap;
+
 #[derive(Default)]
 pub struct TreeBook {
     bids: BTreeMap<Ticks, Lots>,
@@ -417,6 +416,8 @@ impl Book for VecBook {
 
 // ---------------------------------------------------------------- keeping the book true
 
+use std::cmp::Ordering;
+
 pub enum Seq { Next, Seen, Gap { expected: u64, got: u64 } }
 
 pub fn check_seq(last: u64, seq: u64) -> Seq {
@@ -427,7 +428,7 @@ pub fn check_seq(last: u64, seq: u64) -> Seq {
     }
 }
 
-/// A crossed copy is a wrong copy: the venue's own book can never be crossed.
+/// A crossed copy is a wrong copy: the venue's own book can never be crossed in continuous trading.
 pub fn crossed(book: &impl Book) -> bool {
     matches!((book.best_bid(), book.best_ask()), (Some((bid, _)), Some((ask, _))) if bid >= ask)
 }
@@ -564,7 +565,7 @@ pub struct Quoter {
 }
 
 impl Quoter {
-    /// Runs on the book's thread, after apply, only when the top changed.
+    /// Runs on the book's thread, once per batch, when the published top changed.
     pub fn on_top(&mut self, top: Top) -> [Option<Order>; 2] {
         let (Some((bid, _)), Some((ask, _))) = (top.bid, top.ask) else {
             return [None, None];                 // a side is empty: the toy waits

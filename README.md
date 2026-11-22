@@ -9,7 +9,7 @@ holds the reasons.
 ## Prerequisites
 
 - Rust 1.92 or later (`rustup` stable is fine).
-- Linux on x86_64: the clocks are `rdtsc` behind `lfence`, and the pinning,
+- Linux on x86-64: the clocks are `rdtsc` behind `lfence`, and the pinning,
   `/proc` counters and socket options are Linux's. (`ch03-concurrency` also
   builds on AArch64, for Lab 3.1.)
 - `perf`, for the steps that count hardware events; `strace` for the
@@ -57,9 +57,9 @@ rustfmt.toml          formatting off: the code keeps the chapters' printed layou
 | `ch06-book/` | 6, The book | `book-build`, `book-replay`, `break`, `rebase` |
 | `ch07-capstone/` | 7, The number | `gen`, `run` |
 
-Chapter 0, *The machine from the top*, has no lab code. The book chapter's
+Chapter 0, *The machine from the top*, has no lab code. Chapter 6's
 first two binaries are `book-build` and `book-replay`: Cargo reserves `build`
-as a binary name, and `replay` would collide with the networking chapter's.
+as a binary name, and `replay` would collide with Chapter 4's.
 
 `ch06-book` uses `ch05-structures`; `ch07-capstone` uses `ch04-network`,
 `ch05-structures` and `ch06-book`. Every other crate stands alone, with its own

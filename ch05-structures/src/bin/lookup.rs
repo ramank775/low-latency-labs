@@ -77,9 +77,9 @@ fn main() {
     if ids.is_some_and(|k| k == 0 || k > u32::MAX as u64) { lab::usage("--ids: between 1 and 2^32", HELP); }
 
     lab::predict(&[
-        "at 64 ids: map 20-50 ns, fx 5-15 ns, array 1 ns a lookup; 200-500 ms, 50-150 ms and about",
-        "10 ms a run of 10 million. Misses near zero for all three: 2 KB of positions and 5,264",
-        "bytes of table sit in L1, so the difference is in instructions.",
+        "at 64 ids: map 10-15 ns, fx 5-10 ns, array 1-2 ns a lookup (40-60, 20-40, 5-7 cycles);",
+        "100-150 ms, 50-100 ms and 10-20 ms a run of 10 million. Misses near zero for all three:",
+        "2 KB of positions and 5,264 bytes of table sit in L1, so the difference is in instructions.",
         "at 100,000 ids the table sits in L3: map 50-100 ns against the array's 10-40, two lines to one.",
     ]);
 

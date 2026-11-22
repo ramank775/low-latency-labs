@@ -5,12 +5,13 @@
 //! net.core.busy_read), and `open_hot` returns that EPERM, as the chapter's code
 //! does; a receive buffer capped at net.core.rmem_max is an error too.
 
+#![allow(clippy::unnecessary_cast)] // `4 as socklen_t`: the length, in the type setsockopt takes
+
 use libc::{c_int, setsockopt, socklen_t, SOL_SOCKET, SO_BUSY_POLL, SO_PREFER_BUSY_POLL};
 use socket2::{Domain, Protocol, Socket, Type};
 use std::{io, net::{SocketAddr, TcpStream}, os::fd::AsRawFd};
 
 // at startup, never on the hot path
-#[allow(clippy::unnecessary_cast)] // `4 as socklen_t`, as the chapter prints it
 pub fn open_hot(addr: SocketAddr) -> io::Result<TcpStream> {
     let s = Socket::new(Domain::IPV4, Type::STREAM, Some(Protocol::TCP))?;
     s.set_recv_buffer_size(4 << 20)?; // before connect: no autotuning

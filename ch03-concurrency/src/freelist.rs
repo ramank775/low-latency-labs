@@ -69,7 +69,9 @@ impl TaggedFreeList {
             }
         }
     }
+}
 
+impl TaggedFreeList {
     /// The chapter prints only `pop`; `push` bumps the generation the same way.
     pub fn push(&self, i: u32) {
         let mut head = self.head.load(Relaxed);

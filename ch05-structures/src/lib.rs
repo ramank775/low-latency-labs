@@ -19,9 +19,7 @@ mod ring;
 
 pub use ring::{ring, Consumer, Producer, Ring};
 
-use std::collections::HashMap;
 use std::hash::Hasher;
-use std::mem::MaybeUninit;
 
 /// Bid or ask: a one-byte enum.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -65,6 +63,8 @@ pub fn next_set_bit_below(bits: &[u64], i: usize) -> Option<usize> {
         word = bits[w];
     }
 }
+
+use std::mem::MaybeUninit;
 
 pub struct Pool<T> {
     slots: Vec<MaybeUninit<T>>, // room for n values, allocated once
@@ -130,6 +130,8 @@ impl Symbol {
 
 // ---------------------------------------------------------------- 5.4: finding by key
 
+use std::collections::HashMap;
+
 pub type InstrumentId = u32; // 0..N, assigned at startup
 
 #[derive(Clone, Copy, Default)]
@@ -154,14 +156,6 @@ impl Interner {
     pub fn len(&self) -> usize { self.names.len() }
 }
 
-impl Interner {
-    pub fn is_empty(&self) -> bool { self.names.is_empty() }
-}
-
-impl Default for Interner {
-    fn default() -> Self { Self::new() }
-}
-
 /// The hot path's lookup: the id is the index. Built once, for n instruments.
 pub struct Positions { by_id: Vec<Position> }
 
@@ -171,6 +165,14 @@ impl Positions {
     }
     pub fn get_mut(&mut self, id: InstrumentId) -> &mut Position { &mut self.by_id[id as usize] }
     pub fn qty(&self, id: InstrumentId) -> i64 { self.by_id[id as usize].qty }
+}
+
+impl Interner {
+    pub fn is_empty(&self) -> bool { self.names.is_empty() }
+}
+
+impl Default for Interner {
+    fn default() -> Self { Self::new() }
 }
 
 #[inline(never)] // its own symbol, so that cargo asm can find it
@@ -261,6 +263,16 @@ impl Strategy {
     pub fn exposure_iter(&mut self) {
         let p = &self.positions.by_id[..self.n];
         self.exposure = p.iter().map(|x| x.qty * x.avg_price).sum();
+    }
+    #[inline(never)]
+    #[allow(clippy::needless_range_loop)] // indexed, like the first, but the total is a local
+    pub fn exposure_local(&mut self) {
+        let p = &self.positions.by_id;
+        let mut total = 0;
+        for i in 0..self.n {
+            total += p[i].qty * p[i].avg_price;
+        }
+        self.exposure = total;
     }
 }
 
@@ -393,13 +405,15 @@ mod tests {
     }
 
     #[test]
-    fn the_two_exposure_loops_agree() {
+    fn the_three_exposure_loops_agree() {
         let mut p = Positions::new(64);
         for id in 0..64 { let x = p.get_mut(id); x.qty = id as i64 - 30; x.avg_price = 6_812_345 + id as i64; }
         let mut s = Strategy::new(p, 64);
         s.exposure_indexed();
         let a = s.exposure();
         s.exposure_iter();
+        assert_eq!(a, s.exposure());
+        s.exposure_local();
         assert_eq!(a, s.exposure());
         assert_ne!(a, 0);
     }

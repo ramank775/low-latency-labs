@@ -3,7 +3,6 @@
 //! chapter's listing names and does not show.
 
 use crate::{Side, Update};
-use bumpalo::Bump;
 
 /// An order the strategy has decided to send; it lives until the batch ends.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -13,6 +12,8 @@ impl From<&Update> for Intent {
     /// The toy decision: lean on the price just updated.
     fn from(u: &Update) -> Intent { Intent { instrument: u.instrument, side: u.side, price: u.price, qty: u.qty } }
 }
+
+use bumpalo::Bump;
 
 pub fn run(batches: &[Vec<Update>], mut send: impl FnMut(&[Intent])) {
     let mut arena = Bump::with_capacity(64 * 1024); // one 64 KB block, at startup

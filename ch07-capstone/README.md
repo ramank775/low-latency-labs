@@ -1,8 +1,8 @@
 # ch07-capstone: Chapter 7, The number
 
 The capstone: the week's pieces in one loop, measured end to end. The
-networking chapter's 48-byte message is decoded, the data-structures chapter's
-ring carries it, the book chapter's `ArrayBook` and `Quoter` decide, and every
+Chapter 4's 48-byte message is decoded, Chapter 5's
+ring carries it, Chapter 6's `ArrayBook` and `Quoter` decide, and every
 message is stamped from the moment it is due to the moment its decision is
 made. The chapter holds the reasons; this crate holds the code.
 
@@ -51,13 +51,13 @@ directories so neither binary overwrites the other. `gen --help` and
 ```
 
 Each record is 56 bytes: `t_arrival_ns` (u64, little-endian, nanoseconds since
-the first record), then the networking chapter's 48-byte message. The feed is
+the first record), then Chapter 4's 48-byte message. The feed is
 one instrument, id 42, sequence numbers from 1 with no gaps, quantity 0
 removing a level; about 95% of updates land on a deep level, 4% change the best
 level's quantity and 1% move the best price, those in bursts of up to 30
 messages a few nanoseconds apart. Arrivals are exponential gaps at `--rate` on
 average. The same seed writes the same bytes. Converting a capture from the
-networking chapter's lab is not implemented.
+Chapter 4's lab is not implemented.
 
 ## run
 
@@ -72,9 +72,9 @@ networking chapter's lab is not implemented.
 | `--file PATH` | replay.bin | the replay file |
 | `--decisions PATH` | none | one line per batch: `seq bid_px bid_qty ask_px ask_qty want_bid want_ask` |
 | `--orders PATH` | none | one line per order the strategy sent: `seq side price qty`, seq closing its batch |
-| `--feed-core N` | 2 | `none` for unpinned |
-| `--strategy-core N` | 3 | |
-| `--gateway-core N` | 6 | |
+| `--feed-core N` | 2 | the core each hot thread pins to; `none` for unpinned |
+| `--strategy-core N` | 3 | as `--feed-core` |
+| `--gateway-core N` | 6 | as `--feed-core` |
 
 `run` prints the run's configuration and the machine (CPU, kernel, TSC rate,
 clocksource, governor, isolated and `nohz_full` cores, a hash of the binary);
@@ -97,7 +97,9 @@ it has, or `none` to run a thread unpinned on purpose; the report says which.
 ## Before trusting any number above the p50
 
 - Cores: the feed, strategy and gateway each need a core of their own, feed
-  and strategy sharing an L3 (`lscpu -e`). Three threads spin at 100% for the
+  and strategy sharing an L3 (`lscpu -e`, whose CORE column must also show them
+  as two physical cores, not two hyperthreads of one; where they are siblings,
+  pick two CPUs with different CORE numbers). Three threads spin at 100% for the
   whole run; with fewer than four cores they time-share and every percentile
   above the median is the scheduler's.
 - Isolation (boot parameters, a reboot, root): `isolcpus=2,3,6 nohz_full=2,3,6
@@ -140,12 +142,14 @@ sudo perf annotate -i strategy.data --stdio '<ch06_book::ArrayBook as ch06_book:
 sudo perf stat -a -C 3 -D 2000 -e cycles,instructions,cache-misses,branch-misses,context-switches,cpu-migrations,page-faults \
     -- ./target/release/run --paced
 
-# 4. Vary: one swap at a time, paced, and prove the decisions did not change.
-./target/release/run --paced --decisions base.decisions
-./target/release/run --paced --book tree  --decisions tree.decisions
-./target/release/run --paced --queue mutex --decisions mutex.decisions
-./target/release/run --paced --queue mpsc  --decisions mpsc.decisions
-./target/release/run --paced --book vec   --decisions vec.decisions
+# 4. Vary: one swap at a time, paced, and prove the decisions did not change. The stages
+#    build, since think and hop exist only there; take total from the headline build for
+#    the swap's effect on the headline.
+./target/stages/release/run --paced --decisions base.decisions
+./target/stages/release/run --paced --book tree  --decisions tree.decisions
+./target/stages/release/run --paced --queue mutex --decisions mutex.decisions
+./target/stages/release/run --paced --queue mpsc  --decisions mpsc.decisions
+./target/stages/release/run --paced --book vec   --decisions vec.decisions
 export LC_ALL=C
 join -j1 <(sort -k1,1 base.decisions) <(sort -k1,1 tree.decisions) |
   awk '{n++; if ($2!=$8||$3!=$9||$4!=$10||$5!=$11||$6!=$12||$7!=$13) bad++}
@@ -176,8 +180,11 @@ no isolated cores, other builds running) on a 200,000-record file
 on two vCPUs. Each `.txt` beside its `.decisions`; `determinism.txt` holds the
 joins of exercise 4, every one `0 differ`. They show the shape of each result,
 not its tail: every percentile above the p50 there is the scheduler's.
+The swap runs of exercise 4 (`paced-tree`, `paced-mutex`, `paced-mpsc`, `paced-vec`)
+were made with the headline build, so they hold `total` and `out_hop` only;
+the stages build adds `decode`, `hop` and `think`.
 
 ## Where the code differs from the printed text
 
-- The book chapter's `Update` had no `instrument`; this workspace has one `Update`,
-  the data-structures chapter's 32-byte one, used by the book crate too.
+- Chapter 6's `Update` had no `instrument`; this workspace has one `Update`,
+  Chapter 5's 32-byte one, used by the book crate too.

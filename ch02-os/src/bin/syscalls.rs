@@ -88,7 +88,7 @@ fn main() {
     println!("Predict first (the chapter's prediction, before you measure): the plain walk makes a few dozen system calls \
               in total (the mmap for the array, a handful of writes for the output, exit) and none from inside the loop; \
               page-faults {} ({} MB over 4 KB) plus a few, all on the first pass. --log-pass adds one write per pass, trivial. \
-              --log-access adds a write every 1,000 accesses: 1 µs of work and 2-5 µs of write, so the walk runs 3-6x slower, \
+              --log-access adds a write every 1,000 accesses: 1 µs of work and 1-3 µs of write, so the walk runs 2-4x slower, \
               more to a terminal than to a pipe, and a further 10-50x under strace, where the plain walk is barely affected. \
               The allocation count does not move in any variant; with --format it rises by one per line.",
              sep((size / 4096) as u64), size >> 20);

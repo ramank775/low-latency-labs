@@ -29,9 +29,10 @@ interval come from one core's counter.
   --cores A,B     the two cores; default 2,3
   --iters N       round trips timed, default 1_000_000 (100_000 per pair with --matrix)
   --warmup N      round trips first, not timed, default 100_000 (10_000 with --matrix)
-  --no-pause      spin without spin_loop(): pause takes 140-150 cycles on most Intel cores
-                  since Skylake (about 40 on Cascade Lake Xeons) and can add about 35 ns a
-                  hop at 4 GHz. Run with and without.
+  --no-pause      spin without spin_loop(): pause takes about 140 cycles on Skylake-family
+                  client cores and about 40 on Cascade Lake and later Xeons, so it can add up
+                  to 35 ns a hop on the first and 10 ns on the second at 4 GHz. Run with and
+                  without.
   --placements    one run for each placement this machine has: hyperthread siblings, two
                   cores sharing an L3, two L3s on one socket, two sockets; then the ratio of
                   the two-socket p50 to the one-L3 p50
@@ -139,8 +140,9 @@ fn main() {
     predict(&[
         "Each round trip moves the line twice, once each way.",
         "Two siblings: tens of ns a round trip, the store buffer and the pipeline, not a transfer.",
-        "Two cores sharing an L3: on a client part's ring or one AMD core complex 25-40 ns a hop,",
-        "  50-80 ns a round trip; on a server part's mesh 50-80 ns a hop, 100-160 ns a round trip.",
+        "Two cores sharing an L3: on a client part's ring 20-40 ns a hop, 40-80 ns a round trip;",
+        "  inside one AMD core complex 15-25 ns a hop, 30-50 ns a round trip;",
+        "  on a server part's mesh 50-100 ns a hop, 100-200 ns a round trip.",
         "Two L3s on one socket: 80-120 ns a hop, 160-240 ns a round trip.",
         "Two sockets: 120-250 ns a hop, 250-500 ns a round trip.",
         "On a quiet pinned box the p99 within 10-20% of the p50, and a max showing the 1-5 us",

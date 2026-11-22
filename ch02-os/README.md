@@ -44,7 +44,7 @@ and `steal`. Percentiles are p50, p99, p99.9, p99.99 and max with the sample cou
 
 | Bin | The chapter's run |
 |---|---|
-| `jitter` | `./target/release/jitter`, then `taskset -c 2 ./target/release/jitter`, then `taskset -c <isolated core> ./target/release/jitter` |
+| `jitter` | `./target/release/jitter`, then `taskset -c 1 ./target/release/jitter`, then `taskset -c <isolated core> ./target/release/jitter` |
 | `syscalls` | `strace -c -f ./target/release/syscalls`, `perf trace -s ./target/release/syscalls`, `perf stat -e raw_syscalls:sys_enter,page-faults,context-switches,cpu-migrations ./target/release/syscalls`; then each with `--log-pass` and with `--log-access` |
 | `first_touch` | `perf stat -e page-faults,dTLB-store-misses ./target/release/first_touch [--populate \| --thp \| --hugetlb \| --mlockall]` |
 | `wake` | `./target/release/wake --cores 3,4`, then the same with `--c0`; then `./target/release/wake --sleep --timerslack 1 --cores 3,4` |
@@ -58,9 +58,9 @@ Chapter 1's stride walk: 256 MB of `u64` (`--size`), every page touched, then 3 
 stride of 1, 2, 4, … 4,096 elements. The results are printed after the walk, so the plain walk makes no call
 from inside the loop. `--log-pass` is one `println!` per pass, `--log-access` one per 1,000 accesses.
 `--format` is the chapter's follow-up, `format!` then `write_all` (one allocation per line); `--buffered`
-wraps stdout in a `BufWriter`, the "fair experiment of its own". `--quiet` skips the platform header and
-the `/proc` snapshots, whose `openat`/`read`/`close` would otherwise sit in strace's table beside the walk's
-own calls. The allocation count per stride, the faults of the touch and of the walk, and the log-line count
+wraps stdout in a `BufWriter` with a 64 KB buffer, which cuts the `write`s to about one per 64 KB of output.
+`--quiet` skips the platform header and the `/proc` snapshots, whose `openat`/`read`/`close` would otherwise
+sit in strace's table beside the walk's own calls. The allocation count per stride, the faults of the touch and of the walk, and the log-line count
 are printed; the system-call counts come from `strace`/`perf`.
 
 **first_touch** `[--populate] [--thp] [--hugetlb] [--mlockall] [--size BYTES] [--runs N] [--core N]`.
@@ -73,7 +73,7 @@ printed with the pool size or the lock limit and the fix, and the run continues 
 "these numbers are NOT --hugetlb".
 
 **wake** `[--spin] [--park] [--sleep] [--c0] [--timerslack NS] [--cores A,B] [--iters N] [--warmup N]`.
-Cores 3 and 4 by default (the feed handler's and the order gateway's in "The quiet core"); 1,000,000 round
+Two isolated cores, 3 and 4, by default (as in "The quiet core"); 1,000,000 round
 trips after 10,000 of warm-up. With no variant flag all three run, spin first, and park and sleep are also
 shown as a ratio to the spin. Warns if A and B are hyperthread siblings, lists the far core's C-states and
 exit latencies, and reports each thread's timer slack and context switches. A core that is not available
@@ -113,4 +113,4 @@ delta, THP `madvise`, no huge-page pool, no cpuidle states, no `nohz_full`), sha
 every tail in them is partly the host's and partly the neighbours'. They show the binaries working, not
 the chapter's numbers: there is no isolated core for Lab 2.1's third run, `--hugetlb` is refused and
 degrades, `--c0` changes nothing because the guest has no C-states to cap, and the mlockall refusal was
-shown by dropping `CAP_IPC_LOCK` with `setpriv`, since the VM runs as root.
+shown by dropping `CAP_IPC_LOCK` with `setpriv`, since the VM runs as root. These runs predate the current predictions, which the binaries print.

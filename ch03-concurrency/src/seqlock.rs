@@ -45,4 +45,24 @@ impl<const N: usize> SeqLock<N> {
 
     /// The counter: twice the number of completed writes, odd while one is in progress.
     pub fn sequence(&self) -> u64 { self.seq.load(Acquire) }
+
+    /// `read`, also returning how many times it went round again because the
+    /// counter was odd or changed under it: the `seqlock` binary's retries.
+    pub fn read_counting(&self) -> ([u64; N], u64) {
+        let mut again = 0;
+        loop {
+            let s1 = self.seq.load(Acquire);
+            if s1 & 1 == 1 {
+                again += 1;
+                std::hint::spin_loop();
+                continue;
+            }
+            let v = std::array::from_fn(|i| self.data[i].load(Relaxed));
+            fence(Acquire);
+            if self.seq.load(Relaxed) == s1 {
+                return (v, again);
+            }
+            again += 1;
+        }
+    }
 }

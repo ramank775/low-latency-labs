@@ -152,8 +152,8 @@ The chapter has no "Check:" paragraph; its check is each lab's "Write down" list
 
 - **4.1**: p50, p99 and max for every rung, the p50 in cycles and its ratio to the rung before, and the system calls per
   round trip. Expected ratios: about 1 threads to processes, 25–150 up to a Unix socket, 2 up to loopback, 2 again to
-  the second machine, then about 3 down by busy-polling and 2.5 more by bypass; the blocking rungs' p99 far above their
-  p50, the spinning rungs' p99 within a few microseconds of theirs.
+  the second machine, then about 3 down by busy-polling and 2.5 more by bypass; the blocking rungs' p99 at two to four
+  times their p50, the spinning rungs' p99 within 2–5 µs of theirs.
 - **4.2**: the total and the p50, p99 and max per request for each variant on each path; the system calls and segments
   per request; the changes in `TcpExtDelayedACKs` and `TcpExtTCPAutoCorking`. The default costs about 40 ms a request
   on loopback and across a switch alike; every fix, one ordinary round trip.
@@ -172,23 +172,23 @@ The chapter has no "Check:" paragraph; its check is each lab's "Write down" list
 `runs/` holds each binary's output from the reference VM: 2 vCPUs of a Xeon at 2.8 GHz under KVM, kernel 6.18, run as
 root, **with no isolated core (the binaries pin to cores 0 and 1 where asked, unpinned otherwise), no C-state or IRQ
 tuning, and the box shared with other jobs** (load average 3–4 during the runs), loopback only. They show that every binary runs and what shape the numbers take; the
-tails, in particular, are this box's neighbours, not the network.
+tails, in particular, are this box's neighbours, not the network. These runs predate the current predictions, which the binaries print.
 
 What came out (p50 unless said; the full output, with p99, p99.9, max and the counters, is in `runs/`):
 
 | Run | Here | The chapter's prediction |
 |---|---|---|
-| `ladder --threads` / `--shm` | 186 ns / 206 ns | 100–160 ns / 100–200 ns |
+| `ladder --threads` / `--shm` | 186 ns / 206 ns | 100–200 ns / 100–200 ns |
 | `ladder --unix` / `--tcp-loopback`, pinned to cores 0 and 1 | 68 µs / 80 µs | 5–15 µs / 10–30 µs |
 | the same, `--cores none` | 3.8 µs / 6.6 µs | |
 | `ladder --unix --spin` / `--tcp-loopback --spin` / `--busy-poll` | 3.5 µs / 10.9 µs / 8.1 µs | (no loopback number) |
 | `ladder --tcp 127.0.0.1` against `ladder --echo` | 82 µs | |
 | `nagle --loopback`, default | 44.0 ms a request, 1 `TcpExtDelayedACKs` each | about 40 ms |
 | `--nodelay` / `--one-write` / `--cork` / server `--quickack` | 10.3 / 6.8 / 7.3 / 11.5 µs | one round trip, 10–30 µs |
-| `pollwait --loopback --gap 2000`: `--blocking` / `--epoll` | 80 µs / 110 µs, 1 voluntary switch a round trip, 2–3% CPU | 105–210 µs without `--c0` |
+| `pollwait --loopback --gap 2000`: `--blocking` / `--epoll` | 80 µs / 110 µs, 1 voluntary switch a round trip, 2–3% CPU | p50 55–160 µs, p99 100–300 µs without `--c0` (an i7-10510U over loopback: p50 57–65 µs) |
 | `--spin` / `--busy-poll` at `--gap 2000` | 8 ms, 32–36% CPU, 0.8–0.9 involuntary switches a round trip | 8–15 µs, 100% CPU |
 | `--blocking --gap 0` | 49 µs | near the `--c0` numbers |
-| `parse --binary` / `--json-borrowed` / `--json` / `--json-value` | 13.3 / 424 / 643 / 2,023 ns; 0 / 0 / 6 / 17 allocations | 10–20 ns; under 1 µs, about 1 µs, 1–3 µs; 0 / 0 / 6 / 17 |
+| `parse --binary` / `--json-borrowed` / `--json` / `--json-value` | 13.3 / 424 / 643 / 2,023 ns; 0 / 0 / 6 / 17 allocations | 10–20 ns; under 1 µs, 0.6–0.8 µs, about 1–1.5 µs; 0 / 0 / 6 / 17 |
 | `replay --full-speed`, a JSON minute / a binary minute | 120,000 in 83 ms (1.4 M a second, 280 MB/s), 439 ns each; 19 ns each | well under a second; 10–20 ns |
 | `replay --paced`, JSON / binary | 4.4 µs / 845 ns | one parse: 1.5 µs / 16 ns |
 

@@ -1,10 +1,10 @@
 //! Lab 3.2, contended counter: four threads, ten million increments each,
-//! five ways to keep the count.
+//! five ways to keep the count, and a CAS loop that counts its retries.
 //!
-//!     counter [--mutex] [--atomic] [--per-thread] [--per-thread-rmw] [--unpadded]
-//!             [--threads N] [--iters N] [--cores A,B,C,D] [--batch N]
+//!     counter [--mutex] [--atomic] [--per-thread] [--per-thread-rmw] [--unpadded] [--cas]
+//!             [--threads N] [--iters N] [--cores A,B,C,D] [--batch N] [--gap NS]
 //!
-//! With no variant flag, all five run, cheapest first, and a table compares them.
+//! With no variant flag, the first five run, cheapest first, and a table compares them.
 
 use ch03_concurrency::topo::{current_cpu, list, machine, pin_or_say, share, thread_ctx_switches, Share};
 use ch03_concurrency::{calibrate, commas, new_hist, ns, now, parse_cores, parse_num, predict, report_per,
@@ -18,20 +18,24 @@ use std::time::{Duration, Instant};
 const HELP: &str = "\
 counter: Lab 3.2, a counter four threads bump at once.
 
-usage: counter [--mutex] [--atomic] [--per-thread] [--per-thread-rmw] [--unpadded]
-               [--threads N] [--iters N] [--cores A,B,C,D] [--batch N]
+usage: counter [--mutex] [--atomic] [--per-thread] [--per-thread-rmw] [--unpadded] [--cas]
+               [--threads N] [--iters N] [--cores A,B,C,D] [--batch N] [--gap NS]
 
   --mutex           one shared Arc<Mutex<u64>>
   --atomic          one shared AtomicU64, fetch_add(1, Relaxed)
   --per-thread      a padded counter per thread, one writer, bumped with a load and a store
   --per-thread-rmw  a padded counter per thread, bumped with fetch_add
   --unpadded        a counter per thread, fetch_add, the four side by side in one struct
-  (none)            all five, then a table with each one's ratio to --per-thread
+  --cas             one shared AtomicU64, a compare_exchange_weak loop; each thread counts
+                    its failed CASes, printed as retries per successful increment (3.7)
+  (none)            the first five, then a table with each one's ratio to --per-thread
 
   --threads N       default 4 (at most 8 with --unpadded: one 64-byte line holds eight)
   --iters N         increments per thread, default 10_000_000
   --cores A,B,...   one core per thread; default 2,3,4,5. Four physical cores sharing an L3.
   --batch N         the clock is read once per N increments, default 1_000
+  --gap NS          --cas only: each thread waits NS ns after each increment, default 0,
+                    so the threads overlap rarely; ns per increment then includes the gap
 
 Prints the wall time, ns per increment (wall time divided by threads x iters), each
 thread's finish time, ns per increment batch by batch (p50, p99, p99.9, max), and each
@@ -47,6 +51,7 @@ enum Kind {
     PerThread,
     PerThreadRmw,
     Unpadded,
+    Cas,
 }
 
 impl Kind {
@@ -57,6 +62,7 @@ impl Kind {
             Kind::PerThread => "--per-thread",
             Kind::PerThreadRmw => "--per-thread-rmw",
             Kind::Unpadded => "--unpadded",
+            Kind::Cas => "--cas",
         }
     }
 }
@@ -67,6 +73,7 @@ struct Args {
     iters: u64,
     cores: Option<String>,
     batch: u64,
+    gap: u64,
 }
 
 fn usage(msg: &str) -> ! {
@@ -75,7 +82,7 @@ fn usage(msg: &str) -> ! {
 }
 
 fn parse() -> (Args, Vec<usize>) {
-    let mut a = Args { kinds: vec![], threads: 4, iters: 10_000_000, cores: None, batch: 1_000 };
+    let mut a = Args { kinds: vec![], threads: 4, iters: 10_000_000, cores: None, batch: 1_000, gap: 0 };
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
         let mut val = || args.next().unwrap_or_else(|| usage(&format!("{flag} needs a value")));
@@ -85,10 +92,12 @@ fn parse() -> (Args, Vec<usize>) {
             "--per-thread" => a.kinds.push(Kind::PerThread),
             "--per-thread-rmw" => a.kinds.push(Kind::PerThreadRmw),
             "--unpadded" => a.kinds.push(Kind::Unpadded),
+            "--cas" => a.kinds.push(Kind::Cas),
             "--threads" => a.threads = parse_num(&val(), "--threads").unwrap_or_else(|e| usage(&e)) as usize,
             "--iters" => a.iters = parse_num(&val(), "--iters").unwrap_or_else(|e| usage(&e)),
             "--cores" => a.cores = Some(val()),
             "--batch" => a.batch = parse_num(&val(), "--batch").unwrap_or_else(|e| usage(&e)),
+            "--gap" => a.gap = parse_num(&val(), "--gap").unwrap_or_else(|e| usage(&e)),
             "-h" | "--help" => { println!("{HELP}"); exit(0) }
             other => usage(&format!("unknown flag {other}")),
         }
@@ -98,6 +107,7 @@ fn parse() -> (Args, Vec<usize>) {
         a.kinds = vec![Kind::PerThread, Kind::PerThreadRmw, Kind::Unpadded, Kind::Atomic, Kind::Mutex];
     }
     if a.kinds.contains(&Kind::Unpadded) && a.threads > 8 { usage("--unpadded packs at most 8 counters into its line"); }
+    if a.gap > 0 && a.kinds.iter().any(|&k| k != Kind::Cas) { usage("--gap paces --cas only"); }
     let cores = match &a.cores {
         Some(s) => parse_cores(s, a.threads, "--cores").unwrap_or_else(|e| usage(&e)),
         None => (2..2 + a.threads).collect(),
@@ -124,6 +134,7 @@ struct ThreadRun {
     csw: (u64, u64),
     pinned: bool,
     cpu: Option<usize>,
+    fails: u64,
 }
 
 struct Outcome {
@@ -159,6 +170,7 @@ fn run(kind: Kind, a: &Args, cores: &[usize], tpn: f64) -> Outcome {
     let ready = AtomicU64::new(0);
     let go = AtomicBool::new(false);
     let (iters, batch) = (a.iters, a.batch);
+    let gap = (a.gap as f64 * tpn) as u64; // ticks
     let mut t0 = Instant::now();
     let runs: Vec<ThreadRun> = thread::scope(|s| {
         let handles: Vec<_> = (0..a.threads).map(|i| {
@@ -170,16 +182,25 @@ fn run(kind: Kind, a: &Args, cores: &[usize], tpn: f64) -> Outcome {
                 ready.fetch_add(1, Release);
                 while !go.load(Acquire) { std::hint::spin_loop() }
                 let csw0 = thread_ctx_switches();
+                let mut fails = 0u64;
                 match kind {
                     Kind::Mutex => hot(iters, batch, &mut stamps, || *mutex.lock().expect("no thread panics holding it") += 1),
                     Kind::Atomic => hot(iters, batch, &mut stamps, || { sh.atomic.fetch_add(1, Relaxed); }),
                     Kind::PerThread => { let c = &sh.own[i]; hot(iters, batch, &mut stamps, || c.bump()) }
                     Kind::PerThreadRmw => { let c = &sh.own_rmw[i]; hot(iters, batch, &mut stamps, || { c.fetch_add(1, Relaxed); }) }
                     Kind::Unpadded => { let c = &sh.packed.0[i]; hot(iters, batch, &mut stamps, || { c.fetch_add(1, Relaxed); }) }
+                    Kind::Cas => hot(iters, batch, &mut stamps, || {
+                        let mut cur = sh.atomic.load(Relaxed);
+                        while let Err(seen) = sh.atomic.compare_exchange_weak(cur, cur + 1, Relaxed, Relaxed) {
+                            cur = seen; // another thread got in first: retry from its value
+                            fails += 1;
+                        }
+                        if gap > 0 { let until = now() + gap; while now() < until {} }
+                    }),
                 }
                 let finish = Instant::now();
                 let csw1 = thread_ctx_switches();
-                ThreadRun { stamps, finish, csw: (csw1.0 - csw0.0, csw1.1 - csw0.1), pinned, cpu: current_cpu() }
+                ThreadRun { stamps, finish, csw: (csw1.0 - csw0.0, csw1.1 - csw0.1), pinned, cpu: current_cpu(), fails }
             })
         }).collect();
         while ready.load(Acquire) < a.threads as u64 { std::hint::spin_loop() }
@@ -191,7 +212,7 @@ fn run(kind: Kind, a: &Args, cores: &[usize], tpn: f64) -> Outcome {
     let want = a.threads as u64 * a.iters;
     let total = match kind {
         Kind::Mutex => *sh.mutex.lock().expect("no thread panicked holding it"),
-        Kind::Atomic => sh.atomic.load(Relaxed),
+        Kind::Atomic | Kind::Cas => sh.atomic.load(Relaxed),
         Kind::PerThread => sh.own.iter().map(OwnCounter::get).sum(),
         Kind::PerThreadRmw => sh.own_rmw.iter().map(|c| c.load(Relaxed)).sum(),
         Kind::Unpadded => sh.packed.0.iter().map(|c| c.load(Relaxed)).sum(),
@@ -222,6 +243,13 @@ fn run(kind: Kind, a: &Args, cores: &[usize], tpn: f64) -> Outcome {
     } else {
         report_per(&format!("ns an increment, batch by batch ({} a batch, all threads)", commas(a.batch)), &h, a.batch);
     }
+    if kind == Kind::Cas {
+        let fails: Vec<String> = runs.iter().map(|r| commas(r.fails)).collect();
+        let all: u64 = runs.iter().map(|r| r.fails).sum();
+        println!("  failed CASes: {} in all, {:.3}% of the successful increments (by thread: {}){}", commas(all),
+                 all as f64 * 100.0 / want as f64, fails.join(", "),
+                 if a.gap > 0 { format!("; {} ns gap after each", commas(a.gap)) } else { String::new() });
+    }
     println!("  context switches, all threads: {} voluntary, {} involuntary\n", commas(csw.0), commas(csw.1));
     if total != want { exit(1); }
     Outcome { kind, wall, per_inc_ns, csw }
@@ -238,6 +266,8 @@ fn main() {
         "--unpadded: the same range as --atomic: the counters are separate, the line is not.",
         "--mutex: 2-10x --atomic, roughly 1-20 s, hundreds of thousands to millions of futex calls and",
         "  context switches to match; uneven finish times, the first can finish in half the last's time.",
+        "--cas: --atomic's line through a compare_exchange_weak loop. Failed CASes per success: 0.2-0.5%",
+        "  for three threads at --gap 7500 (400,000 a second between them), more than one flat out.",
     ]);
     println!("{}", machine());
     let mut pairs: Vec<String> = vec![];

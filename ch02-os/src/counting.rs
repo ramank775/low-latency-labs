@@ -8,6 +8,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub static ALLOCS: AtomicU64 = AtomicU64::new(0);
+pub static FREES: AtomicU64 = AtomicU64::new(0);
 
 struct Counting;
 
@@ -18,6 +19,7 @@ unsafe impl GlobalAlloc for Counting {
         System.alloc(layout)
     }
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        FREES.fetch_add(1, Ordering::Relaxed);
         System.dealloc(ptr, layout)
     }
     // Forwarded, so calloc's zeroed pages and realloc's in-place growth stay as they were.

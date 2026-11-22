@@ -2,8 +2,9 @@
 //! its own line, and a cached copy of the other side's counter so that the
 //! common push or pop reads no line the other core writes.
 
-use std::{cell::UnsafeCell, mem::MaybeUninit, sync::Arc};
-use std::sync::atomic::{AtomicU64, Ordering::{Acquire, Relaxed, Release}};
+use ch03_concurrency::sync::atomic::{AtomicU64, Ordering::{Acquire, Relaxed, Release}};
+use ch03_concurrency::sync::{cell::UnsafeCell, Arc}; // loom's under cfg(loom), std's otherwise
+use std::mem::MaybeUninit;
 
 /// One counter alone on its 64-byte line.
 #[repr(align(64))]
@@ -20,8 +21,8 @@ pub struct Ring<T, const N: usize> {
 unsafe impl<T: Send, const N: usize> Sync for Ring<T, N> {}
 
 impl<T, const N: usize> Ring<T, N> {
-    fn slot(&self, count: u64) -> *mut MaybeUninit<T> {
-        self.slots[(count as usize) & (N - 1)].get() // a mask, not a division
+    fn slot(&self, count: u64) -> &UnsafeCell<MaybeUninit<T>> {
+        &self.slots[(count as usize) & (N - 1)] // a mask, not a division
     }
 }
 
@@ -29,7 +30,7 @@ impl<T, const N: usize> Drop for Ring<T, N> {
     fn drop(&mut self) {                          // both ends are gone: drop what is left
         for c in self.tail.0.load(Relaxed)..self.head.0.load(Relaxed) {
             // SAFETY: slots from tail to head were written and not yet read.
-            unsafe { (*self.slot(c)).assume_init_drop() };
+            self.slot(c).with_mut(|p| unsafe { (*p).assume_init_drop() });
         }
     }
 }
@@ -40,6 +41,13 @@ pub struct Consumer<T, const N: usize> { ring: Arc<Ring<T, N>>, cached_head: u64
 pub fn ring<T, const N: usize>() -> (Producer<T, N>, Consumer<T, N>) {
     const { assert!(N.is_power_of_two(), "ring capacity must be a power of two") };
     let slots: Box<[_]> = (0..N).map(|_| UnsafeCell::new(MaybeUninit::uninit())).collect();
+    if size_of::<T>() > 0 {
+        for s in slots.iter() {                               // fault every page in now, not on the first lap
+            // SAFETY: nothing else holds the slots yet, and a slot of a non-zero-sized T has a
+            // first byte; a volatile store is one the compiler may not drop.
+            s.with_mut(|p| unsafe { std::ptr::write_volatile(p.cast::<u8>(), 0) });
+        }
+    }
     let ring = Arc::new(Ring {
         head: Padded(AtomicU64::new(0)),
         tail: Padded(AtomicU64::new(0)),
@@ -58,7 +66,7 @@ impl<T, const N: usize> Producer<T, N> {
             }
         }
         // SAFETY: head - tail < N, so the consumer has handed this slot back.
-        unsafe { (*self.ring.slot(head)).write(v) };
+        self.ring.slot(head).with_mut(|p| unsafe { (*p).write(v); });
         self.ring.head.0.store(head + 1, Release);             // publish one item
         Ok(())
     }
@@ -75,7 +83,7 @@ impl<T, const N: usize> Producer<T, N> {
             }
             let Some(v) = items.next() else { break };
             // SAFETY: as in try_push: head - tail < N.
-            unsafe { (*self.ring.slot(head)).write(v) };
+            self.ring.slot(head).with_mut(|p| unsafe { (*p).write(v); });
             head += 1;
         }
         if head != start {
@@ -100,7 +108,7 @@ impl<T, const N: usize> Consumer<T, N> {
             }
         }
         // SAFETY: tail < head, and the Acquire load of head saw the write to this slot.
-        let v = unsafe { (*self.ring.slot(tail)).assume_init_read() };
+        let v = self.ring.slot(tail).with(|p| unsafe { (*p).assume_init_read() });
         self.ring.tail.0.store(tail + 1, Release);             // hand the slot back
         Some(v)
     }
@@ -114,7 +122,7 @@ impl<T, const N: usize> Consumer<T, N> {
         let mut tail = StoreOnDrop(&self.ring.tail.0, start);
         while tail.1 != self.cached_head {
             // SAFETY: as in try_pop: below the head just loaded, each slot read once.
-            let v = unsafe { (*self.ring.slot(tail.1)).assume_init_read() };
+            let v = self.ring.slot(tail.1).with(|p| unsafe { (*p).assume_init_read() });
             tail.1 += 1;                                       // counted before f runs
             f(v);
         }
@@ -122,7 +130,7 @@ impl<T, const N: usize> Consumer<T, N> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(loom)))]
 mod tests {
     use super::*;
     use std::thread;

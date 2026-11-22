@@ -1,5 +1,5 @@
 // tests/poll.rs: the chapter's two code blocks, run.
-use ch02_os::counting::ALLOCS;
+use ch02_os::counting::{ALLOCS, FREES};
 use ch02_os::poll;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::sync::atomic::Ordering::Relaxed;
@@ -31,7 +31,8 @@ fn the_spin_loop_handles_every_message() {
 /// "Seeing it": the counting allocator counts.
 #[test]
 fn the_counting_allocator_counts() {
-    let before = ALLOCS.load(Relaxed);
+    let (a0, f0) = (ALLOCS.load(Relaxed), FREES.load(Relaxed));
     drop(std::hint::black_box(Box::new([0u8; 64])));
-    assert!(ALLOCS.load(Relaxed) > before);
+    assert!(ALLOCS.load(Relaxed) > a0);
+    assert!(FREES.load(Relaxed) > f0);
 }

@@ -21,7 +21,7 @@ fn main() {
     for _ in 0..1_000_000 { exposure(&positions); }                       // deleted
     println!("unused result, 1,000,000 calls: {:?} (the loop was deleted)", t.elapsed());
     let t = Instant::now();
-    for _ in 0..1_000_000 { black_box(exposure(black_box(&positions))); } // measured
+    for _ in 0..1_000_000 { black_box(exposure(black_box(&positions))); } // 23-28 ms on the Xeon VM
     println!("black_box on both ends:          {:?}", t.elapsed());
 
     let mut s = Strategy::new(positions, 64);

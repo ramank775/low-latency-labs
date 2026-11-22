@@ -1,6 +1,6 @@
 # ch06-book: Chapter 6, The book
 
-The book chapter's code and its lab. The chapter has the reasons; this crate
+Chapter 6's code and its lab. The chapter has the reasons; this crate
 has the code.
 
 ```text
@@ -24,19 +24,18 @@ ch06-book/
   runs/             each binary's output at a small size (see below)
 ```
 
-The `Update` is the data-structures chapter's 32-byte one (it carries
-`instrument`; this chapter's listing does not), so that one type crosses from
-the decoder to the book, as the capstone needs.
+The `Update` is Chapter 5's 32-byte one, which the chapter's `Book` listing
+re-exports, so that one type crosses from the decoder to the book, as the
+capstone needs.
 
 ## Two binary names: book-build and book-replay
 
 Cargo refuses a binary called `build` (its own `target/release/build`
-directory has that name), and the networking chapter's crate already has a
+directory has that name), and Chapter 4's crate already has a
 `replay`, which would land on the same `target/release/replay`. So exercise 1
 is `book-build` and exercise 2 is `book-replay`, as section 6.9 names them; the
 sources keep the file names its layout shows, and `break` and `rebase` keep
-theirs. Where the chapter's earlier sections write `./replay array
-updates-10m.bin`, run `./target/release/book-replay array updates-10m.bin`.
+theirs.
 
 ## Build and test
 
@@ -81,7 +80,7 @@ RUSTFLAGS="-C target-cpu=native" cargo asm -p ch06-book --lib "<ch06_book::Array
 ```
 
 The replay file is the capstone's format: 56-byte records, an arrival time in
-nanoseconds since the first record, then the networking chapter's 48-byte
+nanoseconds since the first record, then Chapter 4's 48-byte
 message, little-endian, kind 7. The capstone's `gen` writes the same shape
 with bursts and arrival times (`gen --records 10000000 --out updates-10m.bin`),
 and `book-replay` reads either. The generator here is its own, since this
@@ -99,7 +98,7 @@ Exercise 4's ring keeps its cursors as prices, since slot order wraps; a
 re-base of d ticks clears d slots a side and their bits. The copy re-base
 moves both sides' levels with `copy_within` and shifts the bitmaps. The
 rebuild clears the whole window and applies the reference book's levels: no
-holes, and in production a snapshot's 70-200 ms round trip, which the lab
+holes, and in production a snapshot's 70–350 ms round trip, which the lab
 leaves out.
 
 ## What needs root, perf, or another machine
@@ -112,7 +111,7 @@ leaves out.
 ## The runs here
 
 `runs/<bin>.txt` came from an unpinned 2-vCPU KVM virtual machine (Xeon at
-2.8 GHz, no core 3, other builds running beside it), at small sizes:
+2.8 GHz, no core 3, other builds running beside it). These runs predate the current predictions, which the binaries print. They ran at small sizes:
 
 ```bash
 book-build --records 1000000
@@ -127,9 +126,13 @@ switches and page faults of its timed pass beside it.
 ## Check
 
 Everyone can explain why the dense array wins and what it costs in memory. A
-good answer says that the array turns a price into an address by arithmetic,
-so an apply is an index, a load, a compare and a store at 2–5 ns with the line
-usually in L1, where the tree chases pointers and allocates at 100–500 ns, and
-that the price is 512 KB a side (1 MB for both) for a window chosen per
-instrument and re-based when the price leaves it, against 54 MB a side for an
-array over the whole range.
+good answer says:
+
+- The array turns a price into an address by one subtraction, so an apply is an
+  index, a load, a compare and a store, 2–5 ns with the line usually in L1.
+- The tree chases pointers through three or four nodes and allocates when a new
+  level splits a node, 60–130 ns with its two best-price walks.
+- The array's memory is 512 KB of levels and an 8 KB bitmap a side, about 1 MB
+  for both, for a window chosen per instrument and re-based when the best nears
+  its edge. An array over every tick from zero to the current price would take
+  54 MB a side.

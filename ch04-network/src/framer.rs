@@ -2,6 +2,8 @@
 //! appends at `end`; each complete message is handed out as a slice where it
 //! lies; only a partial tail, less than one message, is ever moved.
 
+#![allow(clippy::manual_range_contains)] // `len < 2 || len > MAX_MSG` reads as the check it is
+
 use std::io::{self, ErrorKind, Read};
 use std::net::TcpStream;
 
@@ -14,14 +16,13 @@ pub struct Framer {
 }
 
 impl Framer {
-    /// At startup: the one allocation, `capacity` bytes (the chapter's 64 KB).
+    /// At startup: the one allocation, `capacity` bytes, such as 64 KB.
     pub fn new(capacity: usize) -> Framer {
         assert!(capacity >= 2 * MAX_MSG, "the buffer must hold a partial tail and a read");
         Framer { buf: vec![0u8; capacity].into_boxed_slice(), start: 0, end: 0 }
     }
 
     /// One read from the socket, then every complete message to `on_msg`.
-    #[allow(clippy::manual_range_contains)] // `len < 2 || len > MAX_MSG`, as the chapter prints it
     pub fn poll(&mut self, sock: &mut TcpStream, mut on_msg: impl FnMut(&[u8]))
         -> io::Result<()>
     {

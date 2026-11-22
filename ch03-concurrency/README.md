@@ -21,7 +21,7 @@ src/futex.rs            3.6: UNLOCKED/LOCKED/CONTENDED, lock() and unlock() as p
                         futex_wait() and futex_wake() (Linux)
 src/freelist.rs         3.7: FreeList as printed; TaggedFreeList with the printed tagged pop()
                         and pack(), and a push() that bumps the generation the same way
-src/seqlock.rs          3.8: SeqLock<N> with its two fences, as printed
+src/seqlock.rs          3.8: SeqLock<N> with its two fences, as printed; read_counting() for the binary
 src/spsc.rs             Lab 3.4: Ring<N>, try_push() and try_pop() as in the protocol figure
 src/sync.rs             the atomic and cell types: loom's under cfg(loom), std's otherwise
 src/topo.rs             pinning (sched_setaffinity), siblings / one L3 / two L3s / two sockets
@@ -30,6 +30,7 @@ src/bin/message_passing.rs   Lab 3.1
 src/bin/counter.rs           Lab 3.2
 src/bin/pingpong.rs          Lab 3.3
 src/bin/spsc.rs              Lab 3.4's benchmark: 100 million items through Ring<16>
+src/bin/seqlock.rs           3.8's seqlock priced: one writer at a fixed rate, three readers, retries counted
 tests/mp_loom.rs        Lab 3.1 under loom: the chapter's flag_publishes_data, both patterns
 tests/spsc_loom.rs      Lab 3.4 under loom: N = 2, K = 3, and (ignored) N = 16, K = 18
 tests/freelist_loom.rs  3.7's "Seeing it": the ABA found in three threads and three slots, and
@@ -39,7 +40,7 @@ tests/common/mod.rs     explore(): runs a loom model and prints how many executi
 runs/                   one file per binary, loom.txt and asm.txt: the output of the commands below
 ```
 
-`ch05-structures` holds the data-structures chapter's full ring (capacity,
+`ch05-structures` holds Chapter 5's full ring (capacity,
 padding, cached counters, batching). `Ring<N>` here is this chapter's smaller
 thing: the ordering protocol and nothing else.
 
@@ -84,7 +85,7 @@ RUSTFLAGS="--cfg loom --cfg relaxed_head_store" cargo test --release -p ch03-con
 RUSTFLAGS="--cfg loom --cfg relaxed_tail_load"  cargo test --release -p ch03-concurrency --test spsc_loom
 ```
 
-The chapter expects N = 16, K = 18 to take minutes. On the 2-vCPU VM that made
+N = 16, K = 18 explores far more than N = 2, K = 3. On the 2-vCPU VM that made
 `runs/` it had explored 31 million executions in 30 minutes without finishing
 or failing, and was stopped there; it is `#[ignore]`d so that the default run
 stays in seconds. The preemption bound limits thread switches, not the
@@ -115,12 +116,14 @@ number, so pass cores from the list printed on the `machine:` line.
 | 3.1 store buffering | `./target/release/message_passing --sb` (Release/Acquire, then SeqCst; `--sb --seqcst` for one) |
 | 3.1 under loom | `RUSTFLAGS="--cfg loom" cargo test --release -p ch03-concurrency --test mp_loom -- --nocapture` |
 | 3.2 contended counter | `./target/release/counter --mutex`, `--atomic`, `--per-thread`, `--per-thread-rmw`, `--unpadded` (none: all five and a table) |
+| 3.7 CAS retries | `./target/release/counter --cas`, flat out, then `--cas --threads 3 --gap 7500 --iters 200000` (about 400,000 operations a second between the three) |
 | 3.2 futex calls and context switches | `perf stat -e context-switches,syscalls:sys_enter_futex ./target/release/counter --mutex` (the binary prints getrusage's context switches without perf; `strace -f -c -e trace=futex` also counts, but slows the threads it stops) |
 | 3.3 ping-pong | `./target/release/pingpong --cores A,B`, with and without `--no-pause` |
 | 3.3 every placement | `./target/release/pingpong --placements` (siblings, one L3, two L3s, two sockets, whichever exist) |
 | 3.3 matrix | `./target/release/pingpong --matrix` |
 | 3.4 loom | `RUSTFLAGS="--cfg loom" cargo test --release -p ch03-concurrency --test spsc_loom -- --nocapture` |
 | 3.4 benchmark | `./target/release/spsc --items 100000000 --cores A,B` |
+| 3.8 seqlock retries | `./target/release/seqlock --cores W,R1,R2,R3` (a million writes a second; `--rate`, `--writes`) |
 
 Sizes default to the chapter's: 100 million message-passing iterations, 10
 million store-buffering rounds, 4 threads x 10 million increments, a million
@@ -140,9 +143,10 @@ cargo asm -p ch03-concurrency --lib ch03_concurrency::atomics::next_id       # l
 
 - `perf` (often needs `perf_event_paranoid` at 1 or lower, or root): `perf stat -e
   machine_clears.memory_ordering` (3.4), `perf stat -e mem_inst_retired.lock_loads` (3.3),
-  `perf stat -e context-switches`, `perf trace -s -e futex`, `perf lock contention -b` (3.6),
-  `perf c2c` (3.7, 3.8, 3.9). None of the binaries needs perf; the counter prints each
-  thread's context switches itself.
+  `perf stat -e context-switches`, `perf trace -s -e futex` (3.6; its per-thread summary
+  gives the longest `futex` wait), `perf c2c` (3.7, 3.8, 3.9). bcc's `offcputime` (3.6)
+  needs root. None of the binaries needs perf; the counter prints each thread's context
+  switches itself.
 - `strace` needs ptrace permission (`kernel.yama.ptrace_scope`), not root, for a child it starts.
 - The lab's performance governor, and isolating cores (`isolcpus`, `nohz_full`), need root;
   without them the max carries timer ticks, and a busy box carries preemptions.
@@ -183,7 +187,7 @@ two vCPUs with `--cores 0,1` (the counter's 4-thread run used its defaults,
 which this guest does not have, and so ran unpinned), at the small sizes shown
 on each file's `$` lines. The tails and some medians carry the hypervisor and
 the neighbours as well as the protocol: read them as what the commands print,
-not as the chapter's numbers.
+not as the chapter's numbers. These runs predate the current predictions, which the binaries print.
 
 - `message_passing.txt`, `counter.txt` (with the `strace` futex count),
   `pingpong.txt`, `spsc.txt`: one file per binary
