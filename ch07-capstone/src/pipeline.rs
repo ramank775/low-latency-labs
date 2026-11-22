@@ -48,7 +48,7 @@ pub struct Config {
 
 /// Time from making the threads to the first release: long enough for each
 /// to pin itself and fault in its book, histograms and buffers.
-const LEAD_MS: u64 = 200;
+pub const LEAD_MS: u64 = 200;
 
 // ---------------------------------------------------------------- core 3: the strategy
 

@@ -72,6 +72,7 @@ Chapter 4's lab is not implemented.
 | `--file PATH` | replay.bin | the replay file |
 | `--decisions PATH` | none | one line per batch: `seq bid_px bid_qty ask_px ask_qty want_bid want_ask` |
 | `--orders PATH` | none | one line per order the strategy sent: `seq side price qty`, seq closing its batch |
+| `--perf-ctl FIFO` | none | writes `enable` to FIFO at the first release and `disable` when the replay ends, for `perf stat -D -1 --control fifo:FIFO` |
 | `--feed-core N` | 2 | the core each hot thread pins to; `none` for unpinned |
 | `--strategy-core N` | 3 | as `--feed-core` |
 | `--gateway-core N` | 6 | as `--feed-core` |
@@ -139,6 +140,9 @@ sudo perf record -F 4000 -g -C 3 -o strategy.data -- ./target/release/run --flat
 sudo perf report -i strategy.data --no-children
 sudo perf script -i strategy.data | inferno-collapse-perf | inferno-flamegraph > flame.svg
 sudo perf annotate -i strategy.data --stdio '<ch06_book::ArrayBook as ch06_book::Book>::apply'
+mkfifo ctl.fifo                              # flat counts: the replay only, not the 200 ms spin before it
+sudo perf stat -D -1 --control fifo:ctl.fifo -a -C 3 -e cycles,instructions,cache-misses,branch-misses \
+    -- ./target/release/run --flat --perf-ctl ctl.fifo
 sudo perf stat -a -C 3 -D 2000 -e cycles,instructions,cache-misses,branch-misses,context-switches,cpu-migrations,page-faults \
     -- ./target/release/run --paced
 

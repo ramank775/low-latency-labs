@@ -2,7 +2,7 @@
 //!
 //!     run [--paced | --flat] [--book array|tree|vec] [--queue spsc|mutex|mpsc]
 //!         [--stall-every MS] [--records N] [--warmup N] [--file PATH]
-//!         [--orders PATH] [--decisions PATH]
+//!         [--orders PATH] [--decisions PATH] [--perf-ctl FIFO]
 //!         [--feed-core N] [--strategy-core N] [--gateway-core N]
 //!
 //! Defaults: paced, array, spsc, no stall, every record of `replay.bin`,
@@ -29,11 +29,12 @@ struct Args {
     file: PathBuf,
     orders: Option<PathBuf>,
     decisions: Option<PathBuf>,
+    perf_ctl: Option<PathBuf>,
 }
 
 const USAGE: &str = "usage: run [--paced|--flat] [--book array|tree|vec] [--queue spsc|mutex|mpsc] \
                      [--stall-every MS] [--records N] [--warmup N] [--file PATH] [--orders PATH] \
-                     [--decisions PATH] [--feed-core N|none] [--strategy-core N|none] [--gateway-core N|none]";
+                     [--decisions PATH] [--perf-ctl FIFO] [--feed-core N|none] [--strategy-core N|none] [--gateway-core N|none]";
 
 fn usage(msg: &str) -> ! {
     eprintln!("run: {msg}\n{USAGE}");
@@ -57,6 +58,7 @@ fn parse() -> Args {
         file: PathBuf::from("replay.bin"),
         orders: None,
         decisions: None,
+        perf_ctl: None,
     };
     let num = |s: String, what: &str| -> u64 {
         s.replace('_', "").parse().unwrap_or_else(|_| usage(&format!("{what}: not a number: {s}")))
@@ -84,6 +86,7 @@ fn parse() -> Args {
             "--file" => a.file = PathBuf::from(val()),
             "--orders" => a.orders = Some(PathBuf::from(val())),
             "--decisions" => a.decisions = Some(PathBuf::from(val())),
+            "--perf-ctl" => a.perf_ctl = Some(PathBuf::from(val())),
             "--feed-core" => a.cfg.feed_core = core(val(), "--feed-core"),
             "--strategy-core" => a.cfg.strategy_core = core(val(), "--strategy-core"),
             "--gateway-core" => a.cfg.gateway_core = core(val(), "--gateway-core"),
@@ -92,6 +95,14 @@ fn parse() -> Args {
         }
     }
     a
+}
+
+/// One command to perf's control FIFO. Non-blocking, so a FIFO that no perf is reading fails at once.
+fn perf_ctl(p: &std::path::Path, cmd: &str) {
+    use std::os::unix::fs::OpenOptionsExt;
+    let r = std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(p)
+        .and_then(|mut f| f.write_all(cmd.as_bytes()));
+    if let Err(e) = r { eprintln!("warning: --perf-ctl {}: {e}", p.display()); }
 }
 
 fn main() {
@@ -124,7 +135,17 @@ fn main() {
         }
     }
 
+    // `perf stat -D -1 --control fifo:FIFO` counts nothing until told: enable it when the first
+    // message is released, LEAD_MS after the threads start, so the strategy's spin before it is
+    // left out, and disable it once the replay is over, before the report runs
+    if let Some(p) = a.perf_ctl.clone() {
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(pipeline::LEAD_MS));
+            perf_ctl(&p, "enable\n");
+        });
+    }
     let s = pipeline::replay(&replay, &a.cfg);
+    if let Some(p) = &a.perf_ctl { perf_ctl(p, "disable\n"); }
 
     print_report(&a, &s, tpn, pair, locked, &replay);
 
