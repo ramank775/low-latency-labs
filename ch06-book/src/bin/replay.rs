@@ -57,7 +57,8 @@ fn main() {
 
     lab::predict(&[
         "the ranking ArrayBook, VecBook, TreeBook. ArrayBook at 2-5 ns, its p99.9 where the 1% that move",
-        "the cursor land, 5-20 ns (the p99 sits on the edge of that 1% and may show either); VecBook 20-60 ns to find a level, 120-360 ns to add or remove one;",
+        "the cursor land, 5-20 ns (the p99 sits on the edge of that 1% and may show either); VecBook 20-60 ns on an overwrite,",
+        "its p50; 120-360 ns to add or remove a mid-book level and up to 220-660 ns near the top, its p99 and p99.9;",
         "TreeBook, its two best-price walks included, 60-90 ns on an existing level and 75-130 ns on",
         "a new or emptied one, its nodes warm in L1 and L2. An ArrayBook max far above its p99 is the",
         "machine, not the structure.",

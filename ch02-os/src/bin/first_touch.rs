@@ -113,7 +113,8 @@ fn main() {
     if flags.populate { println!("Predict first, --populate: the faults move into the mmap, somewhat less than the plain pass 1, and pass 1 then equals pass 2."); }
     if thp || flags.hugetlb {
         println!("Predict first, huge pages: {} faults, each zeroing 2 MB in 100-200 µs, so pass 1 is {:.0}-{:.0} ms of zeroing \
-                  bandwidth, and pass 2's dTLB-store-misses fall by about 512x.", sep((size / HUGE) as u64), 50.0 * scale, 100.0 * scale);
+                  bandwidth, and pass 2's dTLB-store-misses fall by at least 512x, to near zero, since the {} huge-page translations fit \
+                  in the second-level TLB.", sep((size / HUGE) as u64), 50.0 * scale, 100.0 * scale, sep((size / HUGE) as u64));
     }
     if mlockall { println!("Predict first, --mlockall: the cost moves into the mmap like --populate, and Locked in smaps_rollup equals the region."); }
     print_platform();

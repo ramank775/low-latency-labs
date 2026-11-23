@@ -143,8 +143,11 @@ sudo perf annotate -i strategy.data --stdio '<ch06_book::ArrayBook as ch06_book:
 mkfifo ctl.fifo                              # flat counts: the replay only, not the 200 ms spin before it
 sudo perf stat -D -1 --control fifo:ctl.fifo -a -C 3 -e cycles,instructions,cache-misses,branch-misses \
     -- ./target/release/run --flat --perf-ctl ctl.fifo
-sudo perf stat -a -C 3 -D 2000 -e cycles,instructions,cache-misses,branch-misses,context-switches,cpu-migrations,page-faults \
-    -- ./target/release/run --paced
+./target/release/run --paced > paced.txt &   # paced counts: a window inside the run, so the
+sleep 2                                      # strategy thread's exit is not counted on core 3
+sudo perf stat -a -C 3 -e cycles,instructions,cache-misses,branch-misses,context-switches,cpu-migrations,page-faults \
+    -- sleep 15
+wait
 
 # 4. Vary: one swap at a time, paced, and prove the decisions did not change. The stages
 #    build, since think and hop exist only there; take total from the headline build for

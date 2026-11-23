@@ -68,7 +68,7 @@ use std::mem::MaybeUninit;
 
 pub struct Pool<T> {
     slots: Vec<MaybeUninit<T>>, // room for n values, allocated once
-    free: Vec<u32>,             // a stack of the indices of empty slots
+    empty: Vec<u32>,            // a stack of the indices of empty slots
     live: Vec<bool>,            // live[i]: slot i holds a value
 }
 
@@ -77,13 +77,13 @@ impl<T> Pool<T> {
         assert!(n <= u32::MAX as usize);
         let mut slots = Vec::with_capacity(n);
         slots.resize_with(n, MaybeUninit::uninit);
-        let free = (0..n as u32).rev().collect(); // slot 0 on top
-        Pool { slots, free, live: vec![false; n] }
+        let empty = (0..n as u32).rev().collect(); // slot 0 on top
+        Pool { slots, empty, live: vec![false; n] }
     }
 
     /// A slot for `v`, or `None` when all n are in use: the pool never grows.
     pub fn alloc(&mut self, v: T) -> Option<u32> {
-        let i = self.free.pop()?;
+        let i = self.empty.pop()?;
         self.slots[i as usize].write(v);
         self.live[i as usize] = true;
         Some(i)
@@ -100,7 +100,7 @@ impl<T> Pool<T> {
         self.live[i as usize] = false;
         // SAFETY: as in get; the flag is cleared first, so this runs once.
         unsafe { self.slots[i as usize].assume_init_drop() };
-        self.free.push(i); // never more than n indices: never reallocates
+        self.empty.push(i); // never more than n indices: never reallocates
     }
 }
 
@@ -138,7 +138,7 @@ pub type InstrumentId = u32; // 0..N, assigned at startup
 #[repr(C)]
 pub struct Position { pub instrument: InstrumentId, _pad: u32, pub qty: i64, pub avg_price: i64, pub realised: i64 }
 
-/// Startup only: venue symbol to dense id, and back.
+/// Built at startup: venue symbol to dense id, and back.
 pub struct Interner { ids: HashMap<String, InstrumentId>, names: Vec<String> }
 
 impl Interner {

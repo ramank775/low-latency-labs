@@ -79,9 +79,10 @@ fn main() {
               35-40 ns on a client core, about 10 ns on a current Xeon), a round trip of 40-160 ns or 100-220 ns. Park pays a futex, the reschedule interrupt, the far core's \
               C-state exit and a scheduler pass: 2-10 µs a hop, 4-20 µs a round trip; without --c0 the far core may sleep \
               deeper, but a token back within microseconds rarely earns C6, so its 50-150 µs exits show beyond the \
-              p99.9, not in the p99. Sleep is bounded below by timer slack: each sleep lasts 50-60 µs, and each thread \
-              notices the token inside the other's sleep, so a round trip is one sleep, 50-60 µs at the p50 and two at \
-              the p99, whatever --c0 does; with --timerslack 1 the hop drops to a few microseconds and stops there.");
+              p99.9, not in the p99. Sleep is bounded below by timer slack: the sender starts a 50-60 µs sleep the moment \
+              it passes the token, and the reply nearly always arrives before that sleep ends, so a round trip is one \
+              sleep, 50-60 µs at the p50, and two sleeps, 100-120 µs, at the p99, when the reply just misses it, \
+              whatever --c0 does; with --timerslack 1 the hop drops to a few microseconds and stops there.");
     print_platform();
 
     let allowed = allowed_cores();

@@ -152,7 +152,7 @@ The chapter has no "Check:" paragraph; its check is each lab's "Write down" list
 
 - **4.1**: p50, p99 and max for every rung, the p50 in cycles and its ratio to the rung before, and the system calls per
   round trip. Expected ratios: about 1 threads to processes, 25–150 up to a Unix socket, 2 up to loopback, 2 again to
-  the second machine, then about 3 down by busy-polling and 2.5 more by bypass; the blocking rungs' p99 at two to four
+  the second machine, then about 2–3 down by busy-polling and about 3 more by bypass; the blocking rungs' p99 at two to four
   times their p50, the spinning rungs' p99 within 2–5 µs of theirs.
 - **4.2**: the total and the p50, p99 and max per request for each variant on each path; the system calls and segments
   per request; the changes in `TcpExtDelayedACKs` and `TcpExtTCPAutoCorking`. The default costs about 40 ms a request
@@ -185,8 +185,8 @@ What came out (p50 unless said; the full output, with p99, p99.9, max and the co
 | `ladder --tcp 127.0.0.1` against `ladder --echo` | 82 µs | |
 | `nagle --loopback`, default | 44.0 ms a request, 1 `TcpExtDelayedACKs` each | about 40 ms |
 | `--nodelay` / `--one-write` / `--cork` / server `--quickack` | 10.3 / 6.8 / 7.3 / 11.5 µs | one round trip, 10–30 µs |
-| `pollwait --loopback --gap 2000`: `--blocking` / `--epoll` | 80 µs / 110 µs, 1 voluntary switch a round trip, 2–3% CPU | p50 55–160 µs, p99 100–300 µs without `--c0` (an i7-10510U over loopback: p50 57–65 µs) |
-| `--spin` / `--busy-poll` at `--gap 2000` | 8 ms, 32–36% CPU, 0.8–0.9 involuntary switches a round trip | 8–15 µs, 100% CPU |
+| `pollwait --loopback --gap 2000`: `--blocking` / `--epoll` | 80 µs / 110 µs, 1 voluntary switch a round trip, 2–3% CPU | p50 60–175 µs, p99 100–300 µs without `--c0` (an i7-10510U over loopback: p50 57–65 µs) |
+| `--spin` / `--busy-poll` at `--gap 2000` | 8 ms, 32–36% CPU, 0.8–0.9 involuntary switches a round trip | 10–18 µs (`--busy-poll`), 100% CPU |
 | `--blocking --gap 0` | 49 µs | near the `--c0` numbers |
 | `parse --binary` / `--json-borrowed` / `--json` / `--json-value` | 13.3 / 424 / 643 / 2,023 ns; 0 / 0 / 6 / 17 allocations | 10–20 ns; under 1 µs, 0.6–0.8 µs, about 1–1.5 µs; 0 / 0 / 6 / 17 |
 | `replay --full-speed`, a JSON minute / a binary minute | 120,000 in 83 ms (1.4 M a second, 280 MB/s), 439 ns each; 19 ns each | well under a second; 10–20 ns |

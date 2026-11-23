@@ -18,7 +18,8 @@ pub fn join_feed_a(port: u16, ours: Ipv4Addr) -> std::io::Result<UdpSocket> {
 pub fn one_datagram(feed_a: &UdpSocket) -> std::io::Result<(usize, u64)> {
     let mut buf = [0u8; 1500];
     let (n, _) = feed_a.recv_from(&mut buf)?;               // exactly one datagram
-    let seq = u64::from_le_bytes(buf[0..8].try_into().unwrap()); // packet header
+    if n < 8 { return Err(std::io::ErrorKind::InvalidData.into()); } // no room for a header
+    let seq = u64::from_le_bytes(buf[0..8].try_into().unwrap()); // this feed's header layout
     Ok((n, seq))
 }
 

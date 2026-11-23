@@ -118,19 +118,19 @@ fn parse_args() -> Args {
 fn prediction(a: &Args) -> Vec<String> {
     let m = a.mode.unwrap_or(Mode::Blocking);
     let mut p = vec!["Two machines (the chapter's setup): the server's half and the wire are the same in every run, the".to_string(),
-                     "ladder's busy-polled round trip less one busy-polled receive, about 5-12 us. Each mode adds its own receive:".into()];
+                     "ladder's busy-polled round trip less one busy-polled receive, about 7-15 us. Each mode adds its own receive:".into()];
     let quiet = a.gap_us >= 1_000;
     match (m, a.c0) {
-        (Mode::BusyPoll, _) => p.push("--busy-poll: about 3 us at p50 and 5-6 us at p99, round trips of 8-15 us; --c0 changes nothing.".into()),
+        (Mode::BusyPoll, _) => p.push("--busy-poll: about 3 us at p50 and 5-6 us at p99, round trips of 10-18 us at p50 and 12-21 us at p99; --c0 changes nothing.".into()),
         (Mode::Spin, true) => p.push("--spin --c0: 1-2 us more than --busy-poll, for the interrupt and the cross-core transfer.".into()),
         (Mode::Spin, false) => p.push("--spin without --c0: not immune; its softirq runs on a housekeeping core that now sleeps between packets, \
                                        and many round trips pay that core's C6 exit, 50-150 us.".into()),
         (Mode::Epoll, true) => p.push("--epoll --c0: the card and the kernel's receive path, 8-10 us at p50 and 20-40 us at p99: round trips \
-                                       of 13-22 us at p50 and 25-50 us at p99.".into()),
-        (Mode::Blocking, true) => p.push("--blocking --c0: --epoll's numbers less the epoll_wait, about 0.5 us: p50 13-22 us, p99 25-50 us.".into()),
-        (Mode::Epoll | Mode::Blocking, false) if quiet => p.push("a sleeping mode without --c0 at a 2 ms gap: the governor picks its deepest state, +50-150 us: \
-                                                                  p50 55-160 us, p99 100-300 us, max in ms.".into()),
-        (Mode::Epoll | Mode::Blocking, false) => p.push("a sleeping mode at --gap 0: near the --c0 numbers (p50 13-22 us), since a core idle for 15-30 us \
+                                       of 15-25 us at p50 and 27-55 us at p99.".into()),
+        (Mode::Blocking, true) => p.push("--blocking --c0: --epoll's numbers less the epoll_wait, about 0.5 us: p50 15-25 us, p99 27-55 us.".into()),
+        (Mode::Epoll | Mode::Blocking, false) if quiet => p.push("a sleeping mode without --c0 at a 2 ms gap: the governor picks its deepest state and the receive \
+                                                                  pays the C6 exit, about 55-160 us in all: p50 60-175 us, p99 100-300 us, max in ms.".into()),
+        (Mode::Epoll | Mode::Blocking, false) => p.push("a sleeping mode at --gap 0: near the --c0 numbers (p50 15-25 us), since a core idle for 15-30 us \
                                                          is never sent deep: quiet sets a sleeping reader's tail.".into()),
     }
     match m {

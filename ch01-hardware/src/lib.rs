@@ -101,7 +101,7 @@ pub fn sum4(v: &[f64]) -> f64 {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
-pub enum Side { Bid, Ask }
+pub enum Side { Bid = 0, Ask = 1 }
 
 // The four forms of "Branch-free techniques in Rust", one function each, so
 // each can be tested and found in the assembly (`objdump -d -M intel`).
@@ -125,6 +125,7 @@ pub fn count_above_128(bytes: &[u8]) -> u64 {
 
 pub fn apply_fill(mut position: i64, side: Side, fill_qty: i64) -> i64 {
     // Lookup table instead of `if side == Bid { 1 } else { -1 }`.
+    // Needs Side declared as Bid = 0, Ask = 1: the index is the discriminant.
     const SIGN: [i64; 2] = [1, -1];
     position += SIGN[side as usize] * fill_qty;
     position

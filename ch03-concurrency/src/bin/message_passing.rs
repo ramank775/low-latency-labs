@@ -128,7 +128,7 @@ fn main() {
             "On x86-64: 0 stale reads in 100 million iterations, with --relaxed and with --release-acquire,",
             "and cargo asm shows the two variants are the same instructions.",
             "The writer never waits for the reader, so the lines move only when the reader pulls them:",
-            "10-100 ns an iteration, 1-10 s a run.",
+            "5-100 ns an iteration, 0.5-10 s a run.",
             "On AArch64, --relaxed can show stale reads, at a rate that depends on the core (a zero on",
             "one core does not mean another shows none), and --release-acquire none.",
         ]);

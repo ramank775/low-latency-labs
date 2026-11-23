@@ -10,10 +10,14 @@ use std::mem::MaybeUninit;
 #[repr(align(64))]
 struct Padded(AtomicU64);
 
+/// The slots, starting on a line, so that no 32-byte `Update` straddles two.
+#[repr(C, align(64))]
+struct Slots<T, const N: usize>([UnsafeCell<MaybeUninit<T>>; N]);
+
 pub struct Ring<T, const N: usize> {
     head: Padded,                                // items written: stored only by the producer
     tail: Padded,                                // items read: stored only by the consumer
-    slots: Box<[UnsafeCell<MaybeUninit<T>>; N]>, // allocated once, never grows
+    slots: Box<Slots<T, N>>,                     // allocated once, never grows
 }
 
 // SAFETY: a slot is touched by one side at a time, as the counters hand it over,
@@ -22,7 +26,7 @@ unsafe impl<T: Send, const N: usize> Sync for Ring<T, N> {}
 
 impl<T, const N: usize> Ring<T, N> {
     fn slot(&self, count: u64) -> &UnsafeCell<MaybeUninit<T>> {
-        &self.slots[(count as usize) & (N - 1)] // a mask, not a division
+        &self.slots.0[(count as usize) & (N - 1)] // a mask, not a division
     }
 }
 
@@ -40,9 +44,16 @@ pub struct Consumer<T, const N: usize> { ring: Arc<Ring<T, N>>, cached_head: u64
 
 pub fn ring<T, const N: usize>() -> (Producer<T, N>, Consumer<T, N>) {
     const { assert!(N.is_power_of_two(), "ring capacity must be a power of two") };
-    let slots: Box<[_]> = (0..N).map(|_| UnsafeCell::new(MaybeUninit::uninit())).collect();
+    let mut block = Box::<Slots<T, N>>::new_uninit();       // on the heap, never on the stack
+    let first = block.as_mut_ptr().cast::<UnsafeCell<MaybeUninit<T>>>();
+    for i in 0..N {
+        // SAFETY: repr(C) puts the array at the block's start, so slot i < N lies inside it.
+        unsafe { first.add(i).write(UnsafeCell::new(MaybeUninit::uninit())) };
+    }
+    // SAFETY: every slot was written just above, as an empty cell.
+    let slots = unsafe { block.assume_init() };
     if size_of::<T>() > 0 {
-        for s in slots.iter() {                               // fault every page in now, not on the first lap
+        for s in slots.0.iter() {                             // fault every page in now, not on the first lap
             // SAFETY: nothing else holds the slots yet, and a slot of a non-zero-sized T has a
             // first byte; a volatile store is one the compiler may not drop.
             s.with_mut(|p| unsafe { std::ptr::write_volatile(p.cast::<u8>(), 0) });
@@ -51,7 +62,7 @@ pub fn ring<T, const N: usize>() -> (Producer<T, N>, Consumer<T, N>) {
     let ring = Arc::new(Ring {
         head: Padded(AtomicU64::new(0)),
         tail: Padded(AtomicU64::new(0)),
-        slots: slots.try_into().expect("exactly N slots"),
+        slots,
     });
     (Producer { ring: Arc::clone(&ring), cached_tail: 0 }, Consumer { ring, cached_head: 0 })
 }

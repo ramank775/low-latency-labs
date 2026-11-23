@@ -49,8 +49,9 @@ fn main() {
         "the ring at 2-20 ns an item; mpsc at 100-300 ns with the consumer spinning on try_recv;",
         "the mutex at 150-400 ns: mpsc roughly 5-150 times the ring and the mutex 8-200 times, about",
         "18 and 25 at the middles of the ranges, and each within a factor of two of the other.",
-        "Paced at one item a microsecond, latency is the hand-off itself; flat out against a full",
-        "ring it is only queueing: about 4,096 items' worth of the consumer's time.",
+        "Paced at one item a microsecond, latency is the hand-off itself, a head transfer and a slot",
+        "transfer, 100-200 ns, and the ratios to mpsc and the mutex under three; flat out the ring stays",
+        "full, so latency is only queueing: about 4,096 items' worth of the consumer's time.",
     ]);
 
     let clock = Clock::new();
@@ -92,7 +93,7 @@ fn main() {
     }
 
     if let Some(&(_, ring_t, ring_l)) = rows.iter().find(|r| r.0 == Queue::Spsc) {
-        println!("against the ring (p50 to p50; the chapter predicts roughly 5-80x flat out, under 3x paced):");
+        println!("against the ring (p50 to p50; the chapter predicts mpsc 5-150x and the mutex 8-200x flat out, under 3x paced):");
         for (q, t, l) in rows.iter().filter(|r| r.0 != Queue::Spsc) {
             println!("  {:<24} throughput per item {:>6}x   paced latency {:>6}x", q.name(),
                      fmt_ns(t.p50 / ring_t.p50.max(1e-9)), fmt_ns(l.p50 / ring_l.p50.max(1e-9)));

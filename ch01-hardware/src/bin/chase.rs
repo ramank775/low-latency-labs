@@ -69,13 +69,15 @@ fn main() {
     let n = nodes as usize;
 
     let scale = if n == 10_000_000 { String::new() } else {
-        format!(" (at --nodes {}: Vec {:.2}-{:.2} ms, list {:.0}-{:.0} ms)", commas(nodes),
-                nodes as f64 * 0.5e-6, nodes as f64 * 1e-6, nodes as f64 * 100e-6, nodes as f64 * 150e-6)
+        format!(" (at --nodes {}: Vec {:.2}-{:.2} ms on a Xeon core, list {:.0}-{:.0} ms)", commas(nodes),
+                nodes as f64 * 8.0 / 20e6, nodes as f64 * 8.0 / 15e6, nodes as f64 * 100e-6, nodes as f64 * 150e-6)
     };
     predict(&format!(
-        "the Vec is 80 MB read in order, bound by bandwidth: about 5-10 ms, under 1 ns per element. \
+        "the Vec is 80 MB read in order, bound by bandwidth: about 4-5 ms on a Xeon core (15-20 GB/s) \
+         and 2-3 ms on a client part or an EPYC core, well under 1 ns per element. \
          The list is a chain of dependent loads to random addresses, each a DRAM miss plus usually a \
-         TLB miss: 100-150 ns per node, 1-1.5 s in total, 100-300x the Vec{scale}. Vec<Box<u64>> \
+         TLB miss: 100-150 ns per node, 1-1.5 s in total, 100-300x the Vec on a Xeon core, more on a \
+         client part{scale}. Vec<Box<u64>> \
          (section 1.4) in between: 10-40x the Vec. Without the shuffle the list looks only a few times slower."));
 
     let pinned = pin_line(core); // before building: the nodes' pages are placed by this thread's first touch

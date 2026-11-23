@@ -151,14 +151,15 @@ fn prediction(a: &Args) -> Vec<&'static str> {
         (Mode::Tcp(_) | Mode::Echo(_), Wait::Blocking) => vec!["--tcp <host>: each way a send of 2-5 us, under a microsecond through the switch and 6-22 us",
                                                                "from the wire to recv returning in a sleeping reader: about 17-55 us a round trip, the",
                                                                "ladder's 20-50 us (80,000-200,000 cycles at 4 GHz) and twice loopback."],
-        (Mode::Tcp(_) | Mode::Echo(_), Wait::Spin) => vec!["--tcp <host> --spin (both ends): both wake-ups gone; a few us above --busy-poll, since it still",
-                                                           "waits for the interrupt, the softirq on another core and the socket's lines to cross.",
-                                                           "The ladder puts both ends busy-polling at 8-15 us, 32,000-60,000 cycles at 4 GHz."],
+        (Mode::Tcp(_) | Mode::Echo(_), Wait::Spin) => vec!["--tcp <host> --spin (both ends): both wake-ups gone; 2-4 us above --busy-poll, 1-2 us a receive,",
+                                                           "since it still waits for the interrupt, the softirq on another core and the socket's lines",
+                                                           "to cross: 12-22 us, 48,000-88,000 cycles at 4 GHz, about 2 below the blocking rung."],
         (Mode::Tcp(_) | Mode::Echo(_), Wait::BusyPoll) => vec!["--tcp <host> --busy-poll (both ends): the driver's poll and the protocol walk on the reader's own",
-                                                               "core: the lower half of 8-15 us (32,000-60,000 cycles at 4 GHz). Bypass would be 3-6 us."],
+                                                               "core; each way a send of 2-5 us, under a microsecond through the switch and a busy-polled",
+                                                               "receive of about 3 us: 10-18 us (40,000-72,000 cycles at 4 GHz). Bypass would be 3-6 us."],
     };
     p.push("Ratios: about 1 threads to processes, 25-150 up to a Unix socket, 2 up to loopback, 2 again to the second");
-    p.push("machine, then about 3 down by busy-polling. Blocking rungs: p99 two to four times p50 (the wake-up");
+    p.push("machine, then about 2-3 down by busy-polling. Blocking rungs: p99 two to four times p50 (the wake-up");
     p.push("varies more than the rest of the path together); spinning rungs: p99 within 2-5 us of p50.");
     p
 }
