@@ -13,3 +13,11 @@ license = "MIT OR Apache-2.0"
 debug = 1
 lto = "thin"
 codegen-units = 1
+
+# For `cargo asm --profile asm`: release without LTO. Under thin LTO the assembly rustc
+# prints for one crate is the code before the link step, where the loop unrolling and
+# vectorising have not run yet; with LTO off it matches what the release binary runs,
+# except where LTO would inline a call from one crate into another.
+[profile.asm]
+inherits = "release"
+lto = false

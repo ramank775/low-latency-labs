@@ -10,10 +10,10 @@
 //! `SeqCst` store-buffering side has an `xchg` where the `Release` side has a `mov`.
 //!
 //! ```text
-//! cargo asm -p ch03-concurrency --lib ch03_concurrency::litmus::mp_write_relaxed
-//! cargo asm -p ch03-concurrency --lib ch03_concurrency::litmus::mp_write_release
-//! cargo asm -p ch03-concurrency --lib ch03_concurrency::litmus::sb_release_acquire
-//! cargo asm -p ch03-concurrency --lib ch03_concurrency::litmus::sb_seqcst
+//! cargo asm --profile asm -p ch03-concurrency --lib ch03_concurrency::litmus::mp_write_relaxed
+//! cargo asm --profile asm -p ch03-concurrency --lib ch03_concurrency::litmus::mp_write_release
+//! cargo asm --profile asm -p ch03-concurrency --lib ch03_concurrency::litmus::sb_release_acquire
+//! cargo asm --profile asm -p ch03-concurrency --lib ch03_concurrency::litmus::sb_seqcst
 //! ```
 
 use crate::Padded;

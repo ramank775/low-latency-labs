@@ -9,8 +9,10 @@
 //!                                  try_push(StampedOrder)     t3 ----->
 //! ```
 //!
-//! The main thread is not pinned: it maps the file and makes the rings before
-//! the run, waits while it runs, and collects what the threads hand back.
+//! The main thread, pinned by `run` to a housekeeping core of the strategy core's
+//! node, maps the file and makes the rings and the log before the run, so under
+//! `mlockall` their pages are on the hot threads' node; it waits while the run
+//! goes, and collects what the threads hand back.
 
 use crate::queue::{self, Queue, QueueRx, QueueTx};
 use crate::stats::{gettid, ThreadStats};

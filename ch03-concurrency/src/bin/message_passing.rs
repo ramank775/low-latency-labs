@@ -44,7 +44,7 @@ returned 0.
 The loom model of both patterns:
   RUSTFLAGS=\"--cfg loom\" cargo test --release -p ch03-concurrency --test mp_loom -- --nocapture
 The instructions behind each variant (cargo install cargo-show-asm):
-  cargo asm -p ch03-concurrency --lib ch03_concurrency::litmus::mp_write_relaxed   (and mp_write_release,
+  cargo asm --profile asm -p ch03-concurrency --lib ch03_concurrency::litmus::mp_write_relaxed   (and mp_write_release,
   mp_read_relaxed, mp_read_acquire, sb_release_acquire, sb_seqcst)
 On Intel, the replays that keep x86's loads looking ordered (needs perf):
   perf stat -e machine_clears.memory_ordering ./target/release/message_passing --relaxed";

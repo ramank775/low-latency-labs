@@ -93,8 +93,8 @@ taskset -c 2,3 ./target/release/alloc                # or: alloc ring|channel|sy
 
 # 5. Stretch: trailing_zeros against a scan over [bool; 64], distances 1 to 63 fixed, then random.
 taskset -c 3 ./target/release/bitmap
-cargo asm -p ch05-structures --lib bitscan_above     # tzcnt (rep bsf without target-cpu=native), no loop
-cargo asm -p ch05-structures --lib flagscan_above    # a cmp and a jne per flag
+cargo asm --profile asm -p ch05-structures --lib bitscan_above     # tzcnt (rep bsf without target-cpu=native), no loop
+cargo asm --profile asm -p ch05-structures --lib flagscan_above    # a cmp and a jne per flag
 perf stat -e branches,branch-misses -- taskset -c 3 ./target/release/bitmap scan random
 perf stat -e branches,branch-misses -- taskset -c 3 ./target/release/bitmap bitscan random
 ```

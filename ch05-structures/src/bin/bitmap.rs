@@ -23,8 +23,8 @@ usage: bitmap [both|bitscan|scan] [all|fixed|random] [--calls N] [--core N|none]
   --seed S       the random distances' seed (default 7)
 
 Confirm the instructions (cargo install cargo-show-asm):
-  cargo asm -p ch05-structures --lib bitscan_above      a tzcnt (or rep bsf), no loop
-  cargo asm -p ch05-structures --lib flagscan_above     a cmp and a jne per flag
+  cargo asm --profile asm -p ch05-structures --lib bitscan_above   a tzcnt (or rep bsf), no loop
+  cargo asm --profile asm -p ch05-structures --lib flagscan_above  a cmp and a jne per flag
   RUSTFLAGS=\"-C target-cpu=native\" for tzcnt rather than bsf.
 and the branches (needs perf):
   perf stat -e branches,branch-misses -- taskset -c 3 ./bitmap scan random

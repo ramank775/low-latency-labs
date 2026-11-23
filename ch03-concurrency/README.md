@@ -133,10 +133,10 @@ them smaller.
 The assembly behind each Lab 3.1 variant (install `cargo-show-asm` first):
 
 ```bash
-cargo asm -p ch03-concurrency --lib ch03_concurrency::litmus::mp_write_relaxed
-cargo asm -p ch03-concurrency --lib ch03_concurrency::litmus::mp_write_release
-cargo asm -p ch03-concurrency --lib ch03_concurrency::litmus::sb_seqcst      # the xchg
-cargo asm -p ch03-concurrency --lib ch03_concurrency::atomics::next_id       # lock xadd
+cargo asm --profile asm -p ch03-concurrency --lib ch03_concurrency::litmus::mp_write_relaxed
+cargo asm --profile asm -p ch03-concurrency --lib ch03_concurrency::litmus::mp_write_release
+cargo asm --profile asm -p ch03-concurrency --lib ch03_concurrency::litmus::sb_seqcst      # the xchg
+cargo asm --profile asm -p ch03-concurrency --lib ch03_concurrency::atomics::next_id       # lock xadd
 ```
 
 ## What needs root, perf or other hardware

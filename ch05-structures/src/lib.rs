@@ -250,7 +250,7 @@ pub fn flagscan_above(flags: &[bool; 64], i: usize) -> usize {
 pub struct Strategy { positions: Positions, n: usize, exposure: i64 } // n: live ids, 64
 
 impl Strategy {
-    #[inline(never)] // while looking: rustc emits so small a function only where it is called
+    #[inline(never)] // while looking: keep its own body, which LTO could otherwise inline into a caller
     #[allow(clippy::needless_range_loop)] // the indexed loop is the point: its check is on every pass
     pub fn exposure_indexed(&mut self) {
         let p = &self.positions.by_id;

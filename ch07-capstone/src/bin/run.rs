@@ -9,11 +9,14 @@
 //! 100,000 messages of warm-up, feed on core 2, strategy on core 3, gateway on core 6.
 //! A pin that cannot be had, on a core that does not exist here or that a
 //! cpuset withholds, stops the run; `none` asks for an unpinned thread outright.
+//! The main thread pins itself first, to a core of the strategy core's NUMA node
+//! outside the three, so the rings and the log it makes land on the hot node.
 
 use ch05_structures::counting::Counting;
 use ch07_capstone::pipeline::{self, BookKind, Config, Summary};
 use ch07_capstone::queue::Queue;
 use ch07_capstone::{available_cores, calibrate, clock_pair_p50, lock_memory, Replay, Stage};
+use core_affinity::{set_for_current, CoreId};
 use hdrhistogram::Histogram;
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -30,6 +33,8 @@ struct Args {
     orders: Option<PathBuf>,
     decisions: Option<PathBuf>,
     perf_ctl: Option<PathBuf>,
+    main_core: Option<usize>, // chosen in main, for the report
+    allowed: usize,           // cores in our mask before main pinned itself
 }
 
 const USAGE: &str = "usage: run [--paced|--flat] [--book array|tree|vec] [--queue spsc|mutex|mpsc] \
@@ -59,6 +64,8 @@ fn parse() -> Args {
         orders: None,
         decisions: None,
         perf_ctl: None,
+        main_core: None,
+        allowed: 0,
     };
     let num = |s: String, what: &str| -> u64 {
         s.replace('_', "").parse().unwrap_or_else(|_| usage(&format!("{what}: not a number: {s}")))
@@ -97,6 +104,28 @@ fn parse() -> Args {
     a
 }
 
+/// Whether a thread may be pinned to `id`: tried on a short-lived thread, so the
+/// kernel checks it against the cpuset, as it will for the real pin.
+fn can_pin(id: usize) -> bool {
+    std::thread::spawn(move || set_for_current(CoreId { id })).join().unwrap_or(false)
+}
+
+/// The NUMA node of a core, from sysfs; 0 where the kernel shows none.
+fn node_of(core: usize) -> usize {
+    std::fs::read_dir(format!("/sys/devices/system/cpu/cpu{core}")).ok()
+        .and_then(|d| d.flatten().find_map(|e| e.file_name().to_str()?.strip_prefix("node")?.parse().ok()))
+        .unwrap_or(0)
+}
+
+/// The main thread's core: the lowest one its mask allows (the housekeeping cores
+/// under isolcpus, or what `taskset` gave it) on the strategy core's node, other than
+/// the three hot cores. None when every thread runs unpinned or no such core exists.
+fn main_core(cfg: &Config) -> Option<usize> {
+    let hot = [cfg.feed_core, cfg.strategy_core, cfg.gateway_core];
+    let node = node_of(cfg.strategy_core.or(cfg.feed_core).or(cfg.gateway_core)?);
+    available_cores().into_iter().find(|&c| !hot.contains(&Some(c)) && node_of(c) == node)
+}
+
 /// One command to perf's control FIFO. Non-blocking, so a FIFO that no perf is reading fails at once.
 fn perf_ctl(p: &std::path::Path, cmd: &str) {
     use std::os::unix::fs::OpenOptionsExt;
@@ -112,6 +141,24 @@ fn main() {
     std::panic::set_hook(Box::new(move |p| { report(p); exit(101) }));
     let mut a = parse();
 
+    // a core that does not exist or that a cpuset withholds is a refused pin: stop, never fall back.
+    // Tried, not looked up in our mask: under isolcpus a process inherits only the housekeeping cores.
+    for (flag, c) in [("--feed-core", a.cfg.feed_core), ("--strategy-core", a.cfg.strategy_core),
+                      ("--gateway-core", a.cfg.gateway_core)] {
+        if let Some(id) = c {
+            if !can_pin(id) {
+                usage(&format!("core {id} cannot be pinned here (no such core, or a cpuset withholds it); \
+                                give {flag} one that can, or {flag} none to run that thread unpinned"));
+            }
+        }
+    }
+
+    // main pins before it maps anything: under mlockall each mapping below, the rings and the
+    // decisions log among them, is filled in on the node of the thread that makes it
+    a.allowed = available_cores().len();
+    a.main_core = main_core(&a.cfg);
+    if let Some(id) = a.main_core { assert!(set_for_current(CoreId { id })); }
+
     // before anything else is mapped: every later mapping is filled in and stays in RAM
     let locked = lock_memory();
     if !locked {
@@ -122,18 +169,6 @@ fn main() {
     let pair = clock_pair_p50(1_000_000);
     let replay = Replay::open(&a.file).unwrap_or_else(|e| usage(&format!("{}: {e}", a.file.display())));
     if replay.is_empty() { usage("the replay file is empty"); }
-
-    // a core the container or cpuset does not give us is a refused pin: stop, never fall back
-    let cores = available_cores();
-    for (flag, c) in [("--feed-core", a.cfg.feed_core), ("--strategy-core", a.cfg.strategy_core),
-                      ("--gateway-core", a.cfg.gateway_core)] {
-        if let Some(id) = c {
-            if !cores.contains(&id) {
-                usage(&format!("core {id} is not available to this process (allowed: {cores:?}); \
-                                give {flag} one that is, or {flag} none to run that thread unpinned"));
-            }
-        }
-    }
 
     // `perf stat -D -1 --control fifo:FIFO` counts nothing until told: enable it when the first
     // message is released, LEAD_MS after the threads start, so the strategy's spin before it is
@@ -222,11 +257,11 @@ fn print_report(a: &Args, s: &Summary, tpn: f64, pair: u64, locked: bool, replay
              a.file.display(), n(replay.len() as u64), n(s.records as u64), n(cfg.warmup),
              n(s.first_seq), n(s.warm_seq.saturating_sub(1)), binary_hash());
     println!("  machine: {model}; kernel {kernel}; {} CPUs allowed; clocksource {clocksource}; governor {governor}; isolated [{isolated}]; nohz_full [{nohz}]",
-             available_cores().len());
+             a.allowed);
     println!("  clock: TSC {:.1} MHz by calibrate(); back-to-back now() p50 {pair} ticks = {:.1} ns, in every interval below",
              tpn * 1000.0, pair as f64 / tpn);
-    println!("  cores: feed {}, strategy {}, gateway {}; memory {}; replay {}, {} pages touched",
-             core(cfg.feed_core), core(cfg.strategy_core), core(cfg.gateway_core),
+    println!("  cores: feed {}, strategy {}, gateway {}, main {}; memory {}; replay {}, {} pages touched",
+             core(cfg.feed_core), core(cfg.strategy_core), core(cfg.gateway_core), core(a.main_core),
              if locked { "locked (mlockall)" } else { "NOT locked" },
              if replay.locked { "mlocked" } else { "not mlocked" }, n(replay.pages as u64));
     println!("  book window base {} ticks, {} levels a side", s.base, ch07_capstone::LEVELS);
@@ -280,4 +315,27 @@ fn print_report(a: &Args, s: &Summary, tpn: f64, pair: u64, locked: bool, replay
     println!();
     println!("feed: {} messages released more than 1 us after their tick; waited on a full queue {} times",
              n(s.feed.late), n(s.feed.full));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn main_core_is_an_allowed_core_on_the_strategy_node_and_never_a_hot_one() {
+        let cores = available_cores();
+        assert!(can_pin(cores[0]), "a core in our own mask can be pinned");
+        let mut cfg = parse_defaults();
+        (cfg.feed_core, cfg.strategy_core, cfg.gateway_core) = (Some(cores[0]), Some(cores[0]), None);
+        if let Some(c) = main_core(&cfg) {
+            assert!(c != cores[0] && cores.contains(&c) && node_of(c) == node_of(cores[0]));
+        }
+        (cfg.feed_core, cfg.strategy_core, cfg.gateway_core) = (None, None, None);
+        assert_eq!(main_core(&cfg), None, "a fully unpinned run leaves main unpinned too");
+    }
+
+    fn parse_defaults() -> Config {
+        Config { paced: true, book: BookKind::Array, queue: Queue::Spsc, records: usize::MAX, warmup: 0,
+                 stall_every_ms: 0, feed_core: None, strategy_core: None, gateway_core: None, tpn: 0.0 }
+    }
 }

@@ -33,7 +33,7 @@ kernel.perf_event_paranoid <= 2 for a process of your own):
   perf stat -e cache-misses,L1-dcache-load-misses,instructions -- taskset -c 3 ./lookup fx 10000000
   perf stat -e cache-misses,L1-dcache-load-misses,instructions -- taskset -c 3 ./lookup array 10000000
 and divides each count by 10,000,000; subtract `./lookup none 10000000`.
-cargo asm --lib qty_of shows the array's whole lookup.";
+cargo asm --profile asm --lib qty_of shows the array's whole lookup.";
 
 /// Lookups a clock sample covers: two rdtsc reads per thousand lookups.
 const BLOCK: u64 = 1_000;

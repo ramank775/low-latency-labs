@@ -21,6 +21,9 @@ ch06-book/
       replay.rs     exercise 2   -> target/release/book-replay
       break.rs      exercise 3   -> target/release/break
       rebase.rs     exercise 4   -> target/release/rebase
+  tests/
+    no_alloc.rs     6.5's check: the counting allocator installed, a replay applied, no
+                    allocation for ArrayBook and a reserved VecBook, some for TreeBook
   runs/             each binary's output at a small size (see below)
 ```
 
@@ -42,7 +45,8 @@ theirs.
 ```bash
 cargo build --release -p ch06-book
 cargo test --release -p ch06-book          # the property tests: the three books, and the ring
-                                           # and both re-bases against an exact windowed model
+                                           # and both re-bases against an exact windowed model;
+                                           # and tests/no_alloc.rs, the allocation count of 6.5
 cargo clippy --release -p ch06-book --all-targets -- -D warnings
 ```
 

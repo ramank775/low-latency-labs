@@ -94,6 +94,10 @@ A pin that cannot be had stops the run, whether the core does not exist here,
 a cpuset withholds it, or the kernel refuses it: numbers for an unpinned thread
 are never labelled as pinned. On a machine without cores 2, 3 and 6, name cores
 it has, or `none` to run a thread unpinned on purpose; the report says which.
+Before it locks memory and makes the rings, the main thread pins itself to the
+lowest core its mask allows on the strategy core's NUMA node, other than the
+three, so under `mlockall` the rings and the decisions log land on the hot node;
+the report's `cores:` line names it.
 
 ## Before trusting any number above the p50
 

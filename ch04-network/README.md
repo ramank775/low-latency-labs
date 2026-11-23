@@ -86,7 +86,8 @@ Lab 4.4 under perf: `perf stat -e cycles,instructions,branches,branch-misses ./t
 `--json`, `--json-borrowed`, `--json-value`; divide each count by 11,000,000 (the binary prints the exact divisor).
 `perf record -g ./target/release/parse --json && perf report` shows `parse_str`, the derived `Deserialize`,
 `parse_integer`, and with owned strings `malloc`, `free`, `memcpy`. The binary path's code:
-`objdump -d -M intel -C target/release/parse` at `ch04_network::read_fields` (or `cargo asm`), saved in
+`objdump -d -M intel -C target/release/parse` at `ch04_network::read_fields` (or
+`cargo asm --profile asm -p ch04-network --lib ch04_network::read_fields`), saved in
 `runs/read_fields.asm.txt`: two compares, two branches, a handful of movs, price and qty in one `movups`.
 
 ### Lab 4.5: capturing a real feed
