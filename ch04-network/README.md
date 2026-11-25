@@ -134,7 +134,7 @@ size>` (the binary prints the arithmetic for the file's median).
 
 - 4.3 receive: `/proc/interrupts` (rows per queue, read twice), `ethtool -S <iface>` (`rx_missed_errors` or
   `rx_out_of_buffer`), `/proc/net/softnet_stat` (processed, dropped, time squeezes), `perf trace -e 'net:*' -e
-  napi:napi_poll`, `bpftrace -e 'tracepoint:net:netif_receive_skb { @[cpu] = hist(args->len); }'`, `ethtool -T`,
+  napi:napi_poll`, `bpftrace -e 'tracepoint:net:netif_receive_skb { @[cpu] = hist(args.len); }'`, `ethtool -T`,
   SO_TIMESTAMPING with `phc2sys`, `tcpdump -ttt -j adapter_unsynced`.
 - 4.4 send: `ss -ti` (`ato:40`, `lastsnd`, `unacked`, `notsent`), `tcpdump -ttt -nn -i <iface> host <h> and port <p>`,
   `nstat -az` (`TcpExtDelayedACKs`, `TcpExtTCPAutoCorking`), `tc -s qdisc show dev <iface>`.
