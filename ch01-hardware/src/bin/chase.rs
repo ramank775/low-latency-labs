@@ -76,7 +76,7 @@ fn main() {
         "the Vec is 80 MB read in order, bound by bandwidth: about 4-5 ms on a Xeon core (15-20 GB/s) \
          and 2-3 ms on a client part or an EPYC core, well under 1 ns per element. \
          The list is a chain of dependent loads to random addresses, each a DRAM miss plus usually a \
-         TLB miss: 100-150 ns per node, 1-1.5 s in total, 100-300x the Vec on a Xeon core, more on a \
+         TLB miss: 100-150 ns per node, 1-1.5 s in total, about 200-400x the Vec on a Xeon core, more on a \
          client part{scale}. Vec<Box<u64>> \
          (section 1.4) in between: 10-40x the Vec. Without the shuffle the list looks only a few times slower."));
 
@@ -134,7 +134,7 @@ fn main() {
         for &(name, t) in p50.iter().filter(|x| x.0 != "vec") {
             let chapter = match (name, shuffle) {
                 (_, false) => "only a few times, without the shuffle",
-                ("list", true) => "100-300x",
+                ("list", true) => "about 200-400x",
                 _ => "10-40x",
             };
             println!("{name} / vec: {:.0}x at the p50 (the chapter: {chapter})", t / v);
