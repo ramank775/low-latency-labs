@@ -86,8 +86,8 @@ fn main() {
          less in the default SSE2 build, about a quarter of it built with -C target-cpu=native (AVX2). So \
          unsorted-branchy 4.5-9x slower than either, about 50 million branch misses against near zero, \
          IPC about 0.5 against 2.5 or more. Keep this core's hyperthread sibling idle: on the \
-         i7-10510U one spinning on pause added from a few per cent to about 50% to the time, depending \
-         on the loop, and one doing real work about doubled it.{}",
+         i7-10510U one spinning on pause made the sorted and branchless loops 40-50% slower, and one \
+         doing integer arithmetic made them 1.7-1.9 times as slow.{}",
         if size_mb == 100 { String::new() } else { format!(" (at --size {size_mb}: {size_mb}/100 of those times and misses)") }));
 
     let pinned = pin_line(core);

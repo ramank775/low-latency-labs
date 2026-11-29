@@ -259,7 +259,8 @@ fn main() {
     let (a, cores) = parse();
     predict(&[
         "--per-thread: a load and a store on an owned line, about 5 cycles: 1-2 ns an increment,",
-        "  10-20 ms for 10 million, the four threads running in parallel.",
+        "  10-20 ms for 10 million, the four threads running in parallel (the wall / 40 million",
+        "  printed below is a quarter of that).",
         "--per-thread-rmw: a locked instruction each, about 5 ns: 50 ms.",
         "--atomic: 40 million increments on one line: 15-50 ns an increment overall (throughput,",
         "  wall / 40 million; one increment's latency is 50-300 ns), 0.6-2 s, 30-100x --per-thread.",

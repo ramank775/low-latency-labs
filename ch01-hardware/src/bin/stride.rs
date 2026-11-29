@@ -53,11 +53,13 @@ fn main() {
     };
     predict(&format!(
         "strides of 1 to 8 elements fetch every line once, in order: time per pass flat at about \
-         13-17 ms for 256 MB on a Xeon core (256 MB / 15-20 GB/s; 7-9 ms on a client part or an EPYC core){scale}, time per access rising from about 0.4-0.5 ns \
-         to 3-4 ns (0.2-0.3 ns to about 2 ns on a client part). On Intel, stride 16 may stay flat too. From 256 B to 2 KB (128 B where stride 16 is not \
+         13-17 ms for 256 MB on a Xeon core (256 MB / 15-20 GB/s; about 7 ms on an EPYC core){scale}, time per access rising from about 0.4-0.5 ns \
+         to 3-4 ns; on an i7-10510U not flat, about 21 ms at stride 1, where the loop's own work sets the pace, \
+         falling to 12 ms at stride 8 (22 GB/s), 0.6 to 3 ns per access. On Intel, stride 16 may stay flat too. From 256 B to 2 KB (128 B where stride 16 is not \
          flat), 5-10 ns per access. \
-         From 4 KB on, a new page every access: a knee, then a plateau around 10-30 ns, well below \
-         the 90 ns DRAM latency, because the addresses are computed and about eight misses are in flight on average."));
+         From 4 KB on, a new page every access: a knee, then a plateau around 10-30 ns on a Xeon core (on \
+         the i7-10510U hardly a knee: 6-7 ns at 4 KB, 8-11 ns at 32 KB), well below the 90 ns DRAM latency, because the \
+         addresses are computed and many misses are in flight: about eight on average on a Xeon core, eleven on the i7-10510U."));
 
     let pinned = pin_line(core); // before the array: its pages are placed by this thread's first touch
     let tpn = calibrate();

@@ -140,13 +140,16 @@ fn main() {
     predict(&[
         "Each round trip moves the line twice, once each way.",
         "Two siblings: tens of ns a round trip, the store buffer and the pipeline, not a transfer.",
-        "Two cores sharing an L3: on a client part's ring 20-40 ns a hop, 40-80 ns a round trip;",
+        "Two cores sharing an L3: on a client part's ring a 20-40 ns line transfer plus the store",
+        "  and the poll, about 45 ns a hop and 85-95 ns a round trip on an i7-10510U;",
         "  inside one AMD core complex 15-25 ns a hop, 30-50 ns a round trip;",
         "  on a server part's mesh 50-100 ns a hop, 100-200 ns a round trip.",
         "Two L3s on one socket: 80-120 ns a hop, 160-240 ns a round trip.",
         "Two sockets: 120-250 ns a hop, 250-500 ns a round trip.",
-        "On a quiet pinned box the p99 within 10-20% of the p50, and a max showing the 1-5 us",
-        "of a timer tick unless the cores run tickless (nohz_full). The matrix comes out in blocks.",
+        "On a quiet pinned box the p99 within 10-20% of the p50 with --no-pause (7-10% on an",
+        "i7-10510U; with the pause 16-37% across cores there, twice the p50 on siblings), and a max",
+        "showing the 1-5 us of a timer tick unless the cores run tickless (nohz_full). The matrix",
+        "comes out in blocks.",
     ]);
     println!("{}", machine());
     let tpn = calibrate();

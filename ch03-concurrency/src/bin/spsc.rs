@@ -49,7 +49,8 @@ fn main() {
     if items == 0 { usage("--items must be at least 1"); }
     predict(&[
         "16 slots and no cached copies: every push reads the tail line, every pop the head line,",
-        "and the ring swings between full and empty. 30-100 ns an item, 3-10 s for 100 million.",
+        "and the ring swings between full and empty. 30-100 ns an item, 3-10 s for 100 million;",
+        "less on a client part's ring: 21-27 ns and 2.1-2.7 s on an i7-10510U.",
     ]);
     println!("{}", machine());
     println!("placement: {}", placement(Some(cores[0]), Some(cores[1])));
