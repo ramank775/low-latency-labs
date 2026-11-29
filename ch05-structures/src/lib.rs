@@ -236,7 +236,7 @@ pub fn bitscan_above(bits: u64, i: u32) -> u32 {
 }
 
 /// Exercise 5's alternative: test the flags above `i` in turn. The first set
-/// one, or 64. About 1 ns per 8 flags, and a branch on each.
+/// one, or 64. About 1.5 cycles a flag, and a branch on each.
 #[inline(never)] // its own symbol: a cmp and a jne per flag, no SIMD
 pub fn flagscan_above(flags: &[bool; 64], i: usize) -> usize {
     for (j, &f) in flags.iter().enumerate().skip(i + 1) {

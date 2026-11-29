@@ -68,10 +68,11 @@ fn main() {
     if calls < BLOCK { lab::usage("--calls must be at least 1,000", HELP); }
 
     lab::predict(&[
-        "the bit-scan costs about 1 ns at any distance. The scan costs about 1 ns per 8 bytes plus a",
-        "mispredict of 15-20 cycles at the exit, so at a fixed distance, where the predictor learns",
-        "the exit, the two cross near 8 buckets; at random distances the scan pays 4-13 ns and never",
-        "catches up. perf stat: the scan misses about once a call at random distances, the bit-scan never.",
+        "the bit-scan costs about 2 ns a call at any distance, the call included. The scan costs about",
+        "1.5 cycles a flag plus a mispredict at the exit, so even at a fixed distance, where the predictor",
+        "learns the exit, it is dearer from the first bucket or two (i7-10510U at 4 GHz: 2.6 against",
+        "2.1 ns at 1, 14 ns at 32); at random distances it pays about 23 ns and never catches up.",
+        "perf stat: the scan misses about once a call at random distances, the bit-scan never.",
     ]);
 
     let clock = Clock::new();
@@ -104,7 +105,7 @@ fn main() {
         }
         if do_bs && do_sc {
             match cross {
-                Some(d) => println!("  the scan's p50 first exceeds the bit-scan's at d = {d} (the chapter: near 8)\n"),
+                Some(d) => println!("  the scan's p50 first exceeds the bit-scan's at d = {d} (the chapter: within the first one or two)\n"),
                 None => println!("  the scan never exceeded the bit-scan at a fixed distance\n"),
             }
         }
