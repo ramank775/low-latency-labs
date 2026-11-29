@@ -97,3 +97,10 @@ this machine's and everything above them as its neighbours'.
 Each crate's own `README.md` has its layout, every lab command as the chapter
 writes it, the flags, what needs root, `perf` or a second machine, and the
 chapter's check: start with the crate for the chapter you are reading.
+
+## Licence
+
+Licensed under either of the [Apache License, Version 2.0](LICENSE-APACHE) or the
+[MIT licence](LICENSE-MIT), at your option. Unless you state otherwise, any
+contribution you submit for inclusion in this work, as defined in the Apache-2.0
+licence, is dual-licensed as above, without any additional terms or conditions.
